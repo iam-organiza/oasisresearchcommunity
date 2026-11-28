@@ -13,4 +13,6 @@ export type NavItem = {
     isActive?: boolean;
     /** A count beside the link, such as comments waiting; hidden at 0. */
     badge?: number;
+    /** Set apart from the links above it by a thin line, like a group's own log. */
+    apart?: boolean;
 };

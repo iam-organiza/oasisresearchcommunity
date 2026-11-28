@@ -21,6 +21,14 @@ function meets(check: string, value: string): boolean | null {
     }
 }
 
+/** Whether the typed password meets every rule the page can check (the server checks the rest). */
+export function meetsAll(items: PasswordRequirement[], value: string): boolean {
+    return (
+        value !== '' &&
+        items.every((item) => meets(item.check, value) !== false)
+    );
+}
+
 /**
  * The password rules, shown before anyone types, each ticked off as it is met,
  * so nobody finds them one error at a time.

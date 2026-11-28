@@ -99,49 +99,57 @@
                 @endif
 
                 @if ($post->allow_comments && $post->isLive())
+                    @php
+                        // Signed-in members and staff are not asked for what the site knows.
+                        $commenter = auth()->user();
+                        $byStaff = (bool) $commenter?->role->canManageContent();
+                        $askDetails = ! $commenter || $errors->hasAny(['author_name', 'author_email']);
+                    @endphp
+                    <div id="comment-form-home"></div>
                     {{-- novalidate: the site's own messages, in plain words, instead of the browser's pop-ups. --}}
-                    <form id="comment-form" method="post" action="{{ route('posts.comments.store', $post->slug) }}" novalidate class="mt-12 scroll-mt-28 space-y-5 rounded-card p-6 ring-1 ring-brand-line sm:p-8">
+                    <form id="comment-form" method="post" action="{{ route('posts.comments.store', $post->slug) }}" novalidate
+                        data-label-comment="{{ $byStaff ? 'Post comment' : 'Send comment' }}" data-label-reply="{{ $byStaff ? 'Post reply' : 'Send reply' }}"
+                        class="mt-12 scroll-mt-28 space-y-5 rounded-card bg-brand-sheet p-6 ring-1 ring-brand-line sm:p-8">
                         @csrf
-                        @php
-                            // Logged-in members and staff are not asked again for what the site knows.
-                            $commenter = auth()->user();
-                        @endphp
-                        <h3 class="font-display text-heading02 font-black">Leave a reply</h3>
+                        <h3 id="comment-form-heading" class="font-display text-heading02 font-black">{{ $replyTo ? 'Reply to '.$replyTo->author_name : 'Leave a comment' }}</h3>
 
-                        @if ($replyTo)
-                            <p class="rounded-control bg-brand-paper px-4 py-3">
-                                Replying to {{ $replyTo->author_name }}.
-                                <a href="{{ route('posts.show', $post->slug) }}#comment-form" class="font-semibold underline">Cancel reply</a>
-                            </p>
-                            <input type="hidden" name="parent_id" value="{{ $replyTo->id }}">
-                        @endif
+                        {{-- What the reply answers, with the way back to a plain comment. --}}
+                        <div data-reply-context @class(['grid justify-items-start gap-1 sm:flex sm:items-start sm:justify-between sm:gap-6', 'hidden' => ! $replyTo])>
+                            <blockquote data-reply-quote class="max-w-prose min-w-0 flex-1 border-l-2 border-brand-crimson pl-4 text-brand-navy/75">{{ $replyTo ? Str::limit($replyTo->content, 140) : '' }}</blockquote>
+                            <a href="{{ route('posts.show', $post->slug) }}#comment-form" data-cancel-reply class="inline-flex min-h-11 items-center font-semibold underline decoration-brand-line underline-offset-4 hover:text-brand-crimson-strong">Cancel reply</a>
+                        </div>
+                        <input type="hidden" name="parent_id" value="{{ $replyTo?->id }}" data-reply-parent>
 
                         <div class="hidden" aria-hidden="true">
                             <label for="website">Website</label>
                             <input id="website" type="text" name="website" tabindex="-1" autocomplete="off">
                         </div>
 
-                        <div class="grid gap-5 sm:grid-cols-2">
-                            <div>
-                                <label for="author_name" class="font-semibold">Name</label>
-                                <input id="author_name" name="author_name" type="text" required maxlength="255" autocomplete="name" value="{{ old('author_name', $commenter?->name) }}" @error('author_name') aria-invalid="true" aria-describedby="author_name-error" @enderror class="mt-2 min-h-12 w-full rounded-control bg-brand-sheet px-4 ring-1 ring-brand-line focus:ring-2 focus:ring-brand-navy focus:outline-none">
-                                @error('author_name') <p id="author_name-error" class="mt-1 text-caption01 font-semibold text-brand-crimson-strong">{{ $message }}</p> @enderror
+                        @if ($askDetails)
+                            <div class="grid gap-5 sm:grid-cols-2">
+                                <div>
+                                    <label for="author_name" class="font-semibold">Name</label>
+                                    <input id="author_name" name="author_name" type="text" required maxlength="255" autocomplete="name" value="{{ old('author_name', $commenter?->name) }}" @error('author_name') aria-invalid="true" aria-describedby="author_name-error" @enderror class="mt-2 min-h-12 w-full rounded-control bg-brand-sheet px-4 ring-1 ring-brand-line focus:ring-2 focus:ring-brand-navy focus:outline-none">
+                                    @error('author_name') <p id="author_name-error" class="mt-1 text-caption01 font-semibold text-brand-crimson-strong">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label for="author_email" class="font-semibold">Email <span class="font-normal text-brand-navy/60">(not shown)</span></label>
+                                    <input id="author_email" name="author_email" type="email" required maxlength="255" autocomplete="email" value="{{ old('author_email', $commenter?->email) }}" @error('author_email') aria-invalid="true" aria-describedby="author_email-error" @enderror class="mt-2 min-h-12 w-full rounded-control bg-brand-sheet px-4 ring-1 ring-brand-line focus:ring-2 focus:ring-brand-navy focus:outline-none">
+                                    @error('author_email') <p id="author_email-error" class="mt-1 text-caption01 font-semibold text-brand-crimson-strong">{{ $message }}</p> @enderror
+                                </div>
                             </div>
-                            <div>
-                                <label for="author_email" class="font-semibold">Email <span class="font-normal text-brand-navy/60">(not shown)</span></label>
-                                <input id="author_email" name="author_email" type="email" required maxlength="255" autocomplete="email" value="{{ old('author_email', $commenter?->email) }}" @error('author_email') aria-invalid="true" aria-describedby="author_email-error" @enderror class="mt-2 min-h-12 w-full rounded-control bg-brand-sheet px-4 ring-1 ring-brand-line focus:ring-2 focus:ring-brand-navy focus:outline-none">
-                                @error('author_email') <p id="author_email-error" class="mt-1 text-caption01 font-semibold text-brand-crimson-strong">{{ $message }}</p> @enderror
-                            </div>
-                        </div>
+                        @else
+                            <p class="text-brand-navy/75">Commenting as <span class="font-semibold text-brand-navy">{{ $commenter->name }}</span></p>
+                        @endif
                         <div>
-                            <label for="content" class="font-semibold">Comment</label>
-                            <textarea id="content" name="content" rows="5" required maxlength="5000" @error('content') aria-invalid="true" aria-describedby="content-error" @enderror class="mt-2 min-h-12 w-full rounded-control bg-brand-sheet px-4 ring-1 ring-brand-line focus:ring-2 focus:ring-brand-navy focus:outline-none py-3">{{ old('content') }}</textarea>
+                            <label for="content" class="font-semibold">{{ $replyTo ? 'Your reply' : 'Comment' }}</label>
+                            <textarea id="content" name="content" rows="5" required maxlength="5000" @error('content') aria-invalid="true" aria-describedby="content-error" @enderror class="mt-2 min-h-12 w-full rounded-control bg-brand-sheet px-4 py-3 ring-1 ring-brand-line focus:ring-2 focus:ring-brand-navy focus:outline-none">{{ old('content') }}</textarea>
                             @error('content') <p id="content-error" class="mt-1 text-caption01 font-semibold text-brand-crimson-strong">{{ $message }}</p> @enderror
                         </div>
                         <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
-                            <button type="submit" class="btn btn-ink">{{ $commenter?->role->canManageContent() ? 'Post comment' : 'Send comment' }}</button>
+                            <button type="submit" data-submit class="btn btn-ink">{{ $replyTo ? ($byStaff ? 'Post reply' : 'Send reply') : ($byStaff ? 'Post comment' : 'Send comment') }}</button>
                             <p class="text-caption01 text-brand-navy/70">
-                                @if ($commenter?->role->canManageContent())
+                                @if ($byStaff)
                                     As an editor, your comment goes up straight away.
                                 @else
                                     An editor approves comments before they appear.
@@ -150,6 +158,69 @@
                             </p>
                         </div>
                     </form>
+                    <script>
+                        // Reply in place: the form moves in under the comment being answered, and back again on Cancel.
+                        (() => {
+                            const form = document.getElementById('comment-form');
+                            const home = document.getElementById('comment-form-home');
+                            const heading = document.getElementById('comment-form-heading');
+                            const context = form.querySelector('[data-reply-context]');
+                            const quote = form.querySelector('[data-reply-quote]');
+                            const parent = form.querySelector('[data-reply-parent]');
+                            const submit = form.querySelector('[data-submit]');
+                            const label = form.querySelector('label[for="content"]');
+                            const textarea = document.getElementById('content');
+                            const base = location.pathname;
+
+                            const replyTo = (link, focus) => {
+                                const slot = document.querySelector(`[data-reply-slot="${link.dataset.replyTo}"]`);
+                                if (!slot) return;
+                                slot.append(form);
+                                form.classList.replace('mt-12', 'mt-0');
+                                heading.textContent = `Reply to ${link.dataset.replyName}`;
+                                quote.textContent = link.dataset.replyExcerpt;
+                                context.classList.remove('hidden');
+                                parent.value = link.dataset.replyTo;
+                                submit.textContent = form.dataset.labelReply;
+                                label.textContent = 'Your reply';
+                                history.replaceState(null, '', `${base}?reply=${link.dataset.replyTo}#comment-form`);
+                                if (focus) {
+                                    form.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+                                    textarea.focus({ preventScroll: true });
+                                }
+                            };
+
+                            const backHome = () => {
+                                const from = parent.value;
+                                home.after(form);
+                                form.classList.replace('mt-0', 'mt-12');
+                                heading.textContent = 'Leave a comment';
+                                context.classList.add('hidden');
+                                parent.value = '';
+                                submit.textContent = form.dataset.labelComment;
+                                label.textContent = 'Comment';
+                                history.replaceState(null, '', `${base}#comments`);
+                                // Back to the comment the reply was for, so the reader does not lose their place.
+                                document.querySelector(`[data-reply-to="${from}"]`)?.focus();
+                            };
+
+                            document.addEventListener('click', (event) => {
+                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                                const link = event.target.closest('[data-reply-to]');
+                                if (link) {
+                                    event.preventDefault();
+                                    replyTo(link, true);
+                                } else if (event.target.closest('[data-cancel-reply]')) {
+                                    event.preventDefault();
+                                    backHome();
+                                }
+                            });
+
+                            // Opened as a reply (a shared link, or back after a mistake): show it under that comment.
+                            const opened = parent.value && document.querySelector(`[data-reply-to="${parent.value}"]`);
+                            if (opened) replyTo(opened, false);
+                        })();
+                    </script>
                     @if ($errors->hasAny(['author_name', 'author_email', 'content']))
                         {{-- The first field with a problem takes the cursor, so it is read out as well as seen. --}}
                         <script>document.querySelector('#comment-form [aria-invalid="true"]')?.focus();</script>

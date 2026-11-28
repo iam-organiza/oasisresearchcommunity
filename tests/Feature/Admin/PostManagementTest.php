@@ -304,6 +304,18 @@ class PostManagementTest extends TestCase
         $this->assertSame(0, PostComment::count());
     }
 
+    public function test_undo_says_undone_and_offers_no_undo_of_its_own(): void
+    {
+        $comment = PostComment::factory()->for(Post::factory())->create();
+
+        $this->actingAs($this->staff())
+            ->patch(route('admin.comments.update', $comment), ['status' => 'pending', 'reopen' => [], 'undoing' => true])
+            ->assertSessionHas('inertia.flash_data.toast.message', 'Undone: back to Waiting.')
+            ->assertSessionHas('inertia.flash_data.toast.undone', true)
+            ->assertSessionMissing('inertia.flash_data.toast.undo');
+        $this->assertSame(CommentStatus::Pending, $comment->refresh()->status);
+    }
+
     public function test_a_reply_under_a_hidden_comment_cannot_be_approved(): void
     {
         $post = Post::factory()->create();
@@ -313,6 +325,25 @@ class PostManagementTest extends TestCase
         $this->actingAs($this->staff())
             ->patch(route('admin.comments.update', $reply), ['status' => 'approved'])
             ->assertSessionHas('inertia.flash_data.toast.message', 'Approve the comment by Bola first. A reply shows only under an approved comment.');
+        $this->assertSame(CommentStatus::Pending, $reply->refresh()->status);
+    }
+
+    public function test_a_reply_and_the_comment_it_answers_can_be_approved_together_and_undone(): void
+    {
+        $post = Post::factory()->create();
+        $parent = PostComment::factory()->for($post)->pending()->create(['author_name' => 'Bola']);
+        $reply = PostComment::factory()->for($post)->pending()->create(['parent_id' => $parent->id]);
+        $this->actingAs($this->staff());
+
+        $this->patch(route('admin.comments.update', $reply), ['status' => 'approved', 'with_parent' => true])
+            ->assertSessionHas('inertia.flash_data.toast.message', 'Approved, with the comment by Bola it answers. Both are on the post now.')
+            ->assertSessionHas('inertia.flash_data.toast.undo.data', ['status' => 'pending', 'reopen' => [], 'parent_status' => 'pending']);
+        $this->assertSame(CommentStatus::Approved, $parent->refresh()->status);
+        $this->assertSame(CommentStatus::Approved, $reply->refresh()->status);
+
+        // Undo takes both back to Waiting.
+        $this->patch(route('admin.comments.update', $reply), ['status' => 'pending', 'parent_status' => 'pending']);
+        $this->assertSame(CommentStatus::Pending, $parent->refresh()->status);
         $this->assertSame(CommentStatus::Pending, $reply->refresh()->status);
     }
 

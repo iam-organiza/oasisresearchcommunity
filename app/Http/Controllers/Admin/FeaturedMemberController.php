@@ -103,8 +103,21 @@ class FeaturedMemberController extends Controller
      */
     public function visibility(Request $request, FeaturedMember $featuredMember): RedirectResponse
     {
-        $visible = $request->validate(['is_visible' => ['required', 'boolean']])['is_visible'];
+        $visible = $request->validate(['is_visible' => ['required', 'boolean'], 'undoing' => ['boolean']])['is_visible'];
         $featuredMember->update(['is_visible' => $visible]);
+
+        // Sent by Undo: say it is undone, with no Undo of the Undo.
+        if ($request->boolean('undoing')) {
+            Inertia::flash('toast', [
+                'type' => 'success',
+                'undone' => true,
+                'message' => $visible
+                    ? "Undone: {$featuredMember->full_name} is on the home page again."
+                    : "Undone: {$featuredMember->full_name} is hidden again.",
+            ]);
+
+            return back();
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',

@@ -1,9 +1,9 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ExternalLink, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { useConfirm } from '@/components/confirm-dialog';
 import Heading from '@/components/heading';
+import { SectionThumb } from '@/components/section-thumb';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { history, update } from '@/routes/admin/website';
 
 type Item = { title: string; text: string };
-type Values = Record<string, string | string[] | Item[] | boolean | null>;
+type Values = Record<string, string | string[] | Item[] | null>;
 export type SectionData = {
     key: string;
     label: string;
@@ -35,38 +35,59 @@ const ANCHORS: Record<string, string> = {
     'knowledge-base.search': '',
 };
 
-/** Legal pages are shown on their own addresses, not on the home page. */
-const LEGAL_PATHS: Record<string, string> = {
-    'legal.terms': '/terms-conditions',
-    'legal.privacy': '/privacy-policy',
-};
-
 /**
- * The legal text as it will look, in a sandbox: it gets the site's styles
- * but can run nothing, whatever is pasted into the box.
+ * The top of the Knowledge Base as the site shows it, small: its heading,
+ * the introduction being typed, and the search box beside them. In the
+ * site's own colours whatever the admin theme, as it is a picture of the page.
  */
-function LegalPreview({ html }: { html: string }) {
-    const styles = useMemo(
-        () =>
-            [...document.querySelectorAll('link[rel="stylesheet"]')]
-                .map(
-                    (link) =>
-                        `<link rel="stylesheet" href="${(link as HTMLLinkElement).href}">`,
-                )
-                .join(''),
-        [],
-    );
-
+function KnowledgeBaseHeaderPreview({ intro }: { intro: string }) {
     return (
-        <iframe
-            title="Preview"
-            // Same origin so the site's stylesheet loads; scripts stay blocked (no allow-scripts).
-            sandbox="allow-same-origin"
-            srcDoc={`<!doctype html><html><head>${styles}<style>body{margin:0;padding:1.5rem;background:#fff;color:#1b1650}</style></head><body><div class="article-body">${html}</div></body></html>`}
-            className="h-[32rem] w-full rounded-control border border-border bg-white"
-        />
+        <div className="grid gap-2">
+            <p className="text-sm font-semibold">Preview</p>
+            <div
+                aria-hidden
+                className="@container rounded-control bg-brand-paper p-5 text-brand-navy ring-1 ring-brand-line sm:p-6"
+            >
+                <div className="grid items-end gap-5 @2xl:grid-cols-12">
+                    <div className="@2xl:col-span-7">
+                        <p className="font-display text-3xl leading-none font-black tracking-tight">
+                            Knowledge Base
+                        </p>
+                        <p className="mt-3 text-sm leading-relaxed text-brand-navy/75">
+                            {intro.trim() || 'The introduction appears here.'}
+                        </p>
+                    </div>
+                    <div className="@2xl:col-span-5">
+                        <p className="text-xs font-semibold">
+                            Search the Knowledge Base
+                        </p>
+                        <div className="mt-1.5 flex gap-2">
+                            <span className="flex h-10 min-w-0 flex-1 items-center rounded-control bg-brand-sheet px-3 text-xs text-brand-navy/50 ring-1 ring-brand-line">
+                                Sampling, ethics, MEL
+                            </span>
+                            <span className="flex h-10 items-center rounded-control bg-brand-navy px-4 text-xs font-semibold text-white">
+                                Search
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     );
 }
+
+/** How tall each section is drawn in the page map, roughly in proportion to the real page. */
+const THUMB_HEIGHT: Record<string, string> = {
+    'home.hero': 'h-16',
+    'home.services': 'h-12',
+    'home.benefits': 'h-12',
+    'home.categories': 'h-12',
+    'home.join': 'h-9',
+    'home.about': 'h-14',
+    'home.search': 'h-9',
+    'knowledge-base.intro': 'h-12',
+    'knowledge-base.search': 'h-9',
+};
 
 const fieldClass =
     'w-full rounded-control border border-input bg-background px-3 py-2 text-base shadow-none outline-none md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive';
@@ -249,12 +270,7 @@ function SectionForm({
     sitePath: string;
     onDirtyChange: (key: string, dirty: boolean) => void;
 }) {
-    // Legal pages also choose whether to move "Last updated" to today.
-    const form = useForm<Values>(
-        section.key.startsWith('legal.')
-            ? { ...section.values, touch_updated: false }
-            : section.values,
-    );
+    const form = useForm<Values>(section.values);
     const { data, setData, processing } = form;
     const errors = form.errors as Errors;
     // Only the plain-text fields go through here; lists have their own editors.
@@ -269,32 +285,12 @@ function SectionForm({
         onDirtyChange(section.key, form.isDirty);
     }, [form.isDirty, section.key, onDirtyChange]);
 
-    const { confirm, dialog } = useConfirm();
-    const isLegal = section.key.startsWith('legal.');
-
-    const submit = async (event: FormEvent) => {
+    const submit = (event: FormEvent) => {
         event.preventDefault();
-
-        // Legal text goes live as soon as it is saved: ask first.
-        if (
-            isLegal &&
-            !(await confirm({
-                title: `Publish the changed ${section.label}?`,
-                description:
-                    'This is legal text. Saving puts it on the site straight away, so make sure the wording has been approved. The version there now stays in the change history.',
-                confirmLabel: `Publish ${section.label}`,
-                cancelLabel: 'Not yet',
-            }))
-        ) {
-            return;
-        }
 
         form.put(update.url(section.key), {
             preserveScroll: true,
-            onSuccess: () => {
-                form.setData('touch_updated', false);
-                form.setDefaults();
-            },
+            onSuccess: () => form.setDefaults(),
         });
     };
 
@@ -519,84 +515,20 @@ function SectionForm({
                         />
                     </>
                 );
-            case 'legal.terms':
-            case 'legal.privacy':
-                return (
-                    <>
-                        <div className="grid gap-6 @5xl:grid-cols-2">
-                            <div className="grid content-start gap-2">
-                                <Label
-                                    htmlFor={`${key}-body`}
-                                    className="font-semibold"
-                                >
-                                    Text, with its HTML tags
-                                </Label>
-                                <textarea
-                                    id={`${key}-body`}
-                                    value={text('body')}
-                                    rows={24}
-                                    spellCheck
-                                    aria-invalid={
-                                        errors.body ? true : undefined
-                                    }
-                                    onChange={(event) =>
-                                        setData('body', event.target.value)
-                                    }
-                                    className={`${fieldClass} h-[32rem] font-mono text-xs! leading-relaxed`}
-                                />
-                                <p className="text-sm text-muted-foreground">
-                                    Change the words between the tags. Keep
-                                    &lt;h3&gt; for numbered headings, &lt;p&gt;
-                                    for paragraphs and &lt;li&gt; for list
-                                    items. The support email and address follow
-                                    Contact & social.
-                                </p>
-                                <InputError
-                                    className="font-semibold text-destructive"
-                                    message={errors.body}
-                                />
-                            </div>
-                            <div className="grid content-start gap-2">
-                                <p className="text-sm font-semibold">Preview</p>
-                                <LegalPreview html={text('body')} />
-                            </div>
-                        </div>
-                        <label className="-mx-2 flex min-h-10 cursor-pointer items-start gap-3 rounded-control px-2 py-2 hover:bg-accent">
-                            <input
-                                type="checkbox"
-                                checked={data.touch_updated === true}
-                                onChange={(event) =>
-                                    setData(
-                                        'touch_updated',
-                                        event.target.checked,
-                                    )
-                                }
-                                className="mt-0.5 size-4 accent-primary"
-                            />
-                            <span>
-                                <span className="font-semibold">
-                                    Set “Last updated” to today
-                                </span>
-                                <span className="block text-sm text-muted-foreground">
-                                    {text('updated')
-                                        ? `The page now says “Last updated ${text('updated')}”. Leave this unticked for a small correction.`
-                                        : 'The page shows no “Last updated” date yet. Any date written in the text itself is separate.'}
-                                </span>
-                            </span>
-                        </label>
-                    </>
-                );
             case 'knowledge-base.intro':
                 return (
-                    <TextBox
-                        id="kb-intro"
-                        label="Introduction"
-                        value={text('intro')}
-                        max={300}
-                        rows={3}
-                        error={errors.intro}
-                        onChange={(value) => setData('intro', value)}
-                    />
+                    <>
+                        <TextBox
+                            id="kb-intro"
+                            label="Introduction"
+                            value={text('intro')}
+                            max={300}
+                            rows={3}
+                            error={errors.intro}
+                            onChange={(value) => setData('intro', value)}
+                        />
+                        <KnowledgeBaseHeaderPreview intro={text('intro')} />
+                    </>
                 );
             default:
                 // Every page's search title and description share one form.
@@ -649,18 +581,24 @@ function SectionForm({
             noValidate
             className="@container scroll-mt-6 rounded-card border border-border bg-background p-6 md:p-8"
         >
-            {dialog}
-            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-                <div>
-                    <h2 className="text-heading03 font-semibold">
-                        {section.label}
-                    </h2>
-                    <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                        {section.hint}
-                    </p>
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+                {/* The same drawing as in the page map, so the form and the page section connect. */}
+                <div className="flex min-w-0 items-start gap-4">
+                    <SectionThumb
+                        sectionKey={section.key}
+                        className="mt-1 hidden h-12 w-20 shrink-0 sm:block"
+                    />
+                    <div className="min-w-0">
+                        <h2 className="text-heading03 font-semibold">
+                            {section.label}
+                        </h2>
+                        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                            {section.hint}
+                        </p>
+                    </div>
                 </div>
                 <a
-                    href={LEGAL_PATHS[section.key] ?? `${sitePath}${anchor}`}
+                    href={`${sitePath}${anchor}`}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-sm font-semibold underline decoration-border underline-offset-4 hover:decoration-current"
@@ -670,17 +608,38 @@ function SectionForm({
                 </a>
             </div>
 
-            <div className="mt-6 grid gap-6">{fieldsFor(section.key)}</div>
+            {/* minmax(0, 1fr): long unbroken text (a search title preview) cannot push the boxes past the card. */}
+            <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6">
+                {fieldsFor(section.key)}
+            </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-                <Button type="submit" disabled={processing || !form.isDirty}>
+            {/* Quiet until something changes; then the save stands out with a crimson "not saved" mark. */}
+            <div
+                className={cn(
+                    'mt-6 flex flex-wrap items-center gap-3 border-t pt-5 transition-colors',
+                    form.isDirty ? 'border-brand-crimson/40' : 'border-border',
+                )}
+            >
+                <Button
+                    type="submit"
+                    variant={form.isDirty ? 'default' : 'outline'}
+                    disabled={processing || !form.isDirty}
+                >
                     {processing ? 'Saving' : `Save ${section.label}`}
                 </Button>
-                {form.isDirty && !processing && (
-                    <p className="text-sm text-muted-foreground">
-                        Not saved yet
-                    </p>
-                )}
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    {form.isDirty && !processing ? (
+                        <>
+                            <span
+                                aria-hidden
+                                className="size-2 rounded-full bg-brand-crimson"
+                            />
+                            Not saved yet
+                        </>
+                    ) : (
+                        !processing && 'No changes'
+                    )}
+                </p>
             </div>
         </form>
     );
@@ -724,6 +683,39 @@ export function WebsiteSectionsPage({
         what,
     );
 
+    // The section in view, marked in the page map.
+    const [current, setCurrent] = useState(sections[0]?.key ?? '');
+    useEffect(() => {
+        const cards = sections
+            .map((section) =>
+                document.getElementById(section.key.replace('.', '-')),
+            )
+            .filter((card): card is HTMLElement => card !== null);
+        const observer = new IntersectionObserver(
+            (entries) => {
+                const visible = entries
+                    .filter((entry) => entry.isIntersecting)
+                    .sort(
+                        (a, b) =>
+                            a.boundingClientRect.top - b.boundingClientRect.top,
+                    )[0];
+
+                const key = sections.find(
+                    (section) =>
+                        section.key.replace('.', '-') === visible?.target.id,
+                )?.key;
+
+                if (key) {
+                    setCurrent(key);
+                }
+            },
+            { rootMargin: '-15% 0px -70% 0px' },
+        );
+        cards.forEach((card) => observer.observe(card));
+
+        return () => observer.disconnect();
+    }, [sections]);
+
     return (
         <>
             <Head title={title} />
@@ -732,30 +724,96 @@ export function WebsiteSectionsPage({
                 <Heading title={title} description={description} />
 
                 <div className="flex flex-col gap-8 xl:flex-row xl:items-start">
-                    {/* The sections in page order; on wide screens this list stays in view. */}
+                    {/*
+                        The page map: each section drawn small in the site's colours, in page order.
+                        A strip across the top on narrower screens; beside the cards, in view, on wide ones.
+                    */}
                     <nav
                         aria-label={`${title} sections`}
-                        className="rounded-card border border-border bg-background p-4 xl:sticky xl:top-6 xl:w-64 xl:shrink-0"
+                        className="min-w-0 rounded-card border border-border bg-background p-3 xl:sticky xl:top-6 xl:max-h-[calc(100svh-3rem)] xl:w-60 xl:shrink-0 xl:overflow-y-auto xl:overscroll-contain xl:p-4"
                     >
-                        <ol className="grid gap-1 text-sm">
-                            {sections.map((section) => (
-                                <li key={section.key}>
-                                    <a
-                                        href={`#${section.key.replace('.', '-')}`}
-                                        className="flex min-h-9 items-center justify-between gap-2 rounded-control px-2 hover:bg-accent"
-                                    >
-                                        {section.label}
-                                        {dirty[section.key] && (
-                                            <span
-                                                className="size-2 rounded-full bg-brand-crimson"
-                                                title="Not saved yet"
-                                            />
+                        <p className="hidden px-1 pb-3 text-sm font-semibold xl:block">
+                            The page, top to bottom
+                        </p>
+                        <ol className="flex gap-3 overflow-x-auto pb-1 xl:grid xl:gap-2 xl:overflow-visible xl:pb-0">
+                            {sections.map((section) => {
+                                const isCurrent = current === section.key;
+                                const outside = section.key.endsWith('.search');
+
+                                return (
+                                    <li
+                                        key={section.key}
+                                        className={cn(
+                                            'shrink-0',
+                                            outside &&
+                                                'xl:mt-2 xl:border-t xl:border-border xl:pt-3',
                                         )}
-                                    </a>
-                                </li>
-                            ))}
+                                    >
+                                        {outside && (
+                                            <p className="hidden px-1 pb-2 text-xs font-semibold text-muted-foreground xl:block">
+                                                Outside the page
+                                            </p>
+                                        )}
+                                        <a
+                                            href={`#${section.key.replace('.', '-')}`}
+                                            aria-current={
+                                                isCurrent
+                                                    ? 'location'
+                                                    : undefined
+                                            }
+                                            className={cn(
+                                                'group relative flex w-28 flex-col gap-1.5 rounded-control p-1.5 transition-colors xl:w-auto',
+                                                'hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                                                isCurrent && 'bg-accent',
+                                            )}
+                                        >
+                                            {isCurrent && (
+                                                <span
+                                                    aria-hidden
+                                                    className="absolute inset-y-2 -left-1 hidden w-1 rounded-full bg-brand-crimson xl:block"
+                                                />
+                                            )}
+                                            <span className="relative">
+                                                <SectionThumb
+                                                    sectionKey={section.key}
+                                                    className={cn(
+                                                        'w-full transition-shadow',
+                                                        THUMB_HEIGHT[
+                                                            section.key
+                                                        ] ?? 'h-11',
+                                                        isCurrent &&
+                                                            'ring-2 ring-brand-navy dark:ring-brand-on-dark',
+                                                    )}
+                                                />
+                                                {dirty[section.key] && (
+                                                    <span
+                                                        title="Not saved yet"
+                                                        className="absolute -top-1 -right-1 size-3 rounded-full bg-brand-crimson ring-2 ring-background"
+                                                    />
+                                                )}
+                                            </span>
+                                            <span
+                                                className={cn(
+                                                    'text-xs leading-snug',
+                                                    isCurrent
+                                                        ? 'font-semibold'
+                                                        : 'text-muted-foreground group-hover:text-foreground',
+                                                )}
+                                            >
+                                                {section.label}
+                                                {dirty[section.key] && (
+                                                    <span className="sr-only">
+                                                        {' '}
+                                                        (not saved yet)
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </a>
+                                    </li>
+                                );
+                            })}
                         </ol>
-                        <p className="mt-3 border-t border-border px-2 pt-3 text-sm text-muted-foreground">
+                        <p className="mt-3 hidden border-t border-border px-1 pt-3 text-sm text-muted-foreground xl:block">
                             {note} Every save is in the{' '}
                             <Link
                                 href={history()}

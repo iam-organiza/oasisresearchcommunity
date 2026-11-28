@@ -121,7 +121,12 @@ class FortifyServiceProvider extends ServiceProvider
 
             // Checked as the page opens, so a dead link says so before anyone types a password.
             if (! ResetLink::isValid($token, $email)) {
-                return Inertia::render('auth/reset-link-expired', ['email' => $email]);
+                return Inertia::render('auth/reset-link-expired', [
+                    'email' => $email,
+                    // After "Send me a new link" on this page: where it went, as on Forgot password.
+                    'sentTo' => $request->session()->get('sentTo'),
+                    'linkMinutes' => ResetLink::minutes(),
+                ]);
             }
 
             return Inertia::render('auth/reset-password', [
@@ -151,7 +156,10 @@ class FortifyServiceProvider extends ServiceProvider
             'passwordChecklist' => PasswordRequirements::checklist(),
         ]));
 
-        Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password'));
+        Fortify::confirmPasswordView(fn () => Inertia::render('auth/confirm-password', [
+            // How long a confirmation lasts, so the page can say when it will ask again.
+            'timeoutHours' => max(1, intdiv((int) config('auth.password_timeout', 10800), 3600)),
+        ]));
     }
 
     /**

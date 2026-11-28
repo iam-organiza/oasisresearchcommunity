@@ -105,6 +105,7 @@ const websiteHistoryNavItem: NavItem = {
     title: 'Change history',
     href: websiteHistory(),
     icon: History,
+    apart: true,
 };
 
 const accountNavItems: NavItem[] = [

@@ -146,7 +146,7 @@ class KnowledgeBaseTest extends TestCase
             ->assertRedirect(route('posts.show', ['slug' => $post->slug, 'reply' => $parent->id]).'#comment-form');
     }
 
-    public function test_the_form_uses_the_sites_messages_and_fills_in_a_logged_in_member(): void
+    public function test_the_form_uses_the_sites_messages_and_names_a_logged_in_member(): void
     {
         $post = Post::factory()->create();
 
@@ -156,8 +156,8 @@ class KnowledgeBaseTest extends TestCase
 
         $member = User::factory()->create(['first_name' => 'Amina', 'last_name' => 'Yusuf', 'email' => 'amina@example.com']);
         $this->actingAs($member)->get(route('posts.show', $post->slug))
-            ->assertSee('value="Amina Yusuf"', false)
-            ->assertSee('value="amina@example.com"', false);
+            ->assertSee('Commenting as <span class="font-semibold text-brand-navy">Amina Yusuf</span>', false)
+            ->assertDontSee('value="amina@example.com"', false);
     }
 
     public function test_too_many_comments_go_back_to_the_form_with_the_text(): void
@@ -188,6 +188,28 @@ class KnowledgeBaseTest extends TestCase
 
         $this->assertSame(CommentStatus::Approved, PostComment::firstOrFail()->status);
         $this->get(route('posts.show', $post->slug))->assertSee('Thanks for reading.');
+    }
+
+    public function test_signed_in_members_comment_as_themselves_and_the_form_names_the_reply(): void
+    {
+        $post = Post::factory()->create();
+        $member = User::factory()->create(['first_name' => 'Ada', 'last_name' => 'Eze', 'email' => 'ada@example.com']);
+        $parent = PostComment::factory()->for($post)->create(['author_name' => 'Bola']);
+
+        $this->actingAs($member)->get(route('posts.show', ['slug' => $post->slug, 'reply' => $parent->id]))
+            ->assertSee('Commenting as', false)
+            ->assertSee('Reply to Bola')
+            ->assertSee('Send reply')
+            ->assertDontSee('id="author_email"', false);
+
+        // The account's own name and email are used, whatever the request says.
+        $this->post(route('posts.comments.store', $post->slug), [
+            'author_name' => 'Someone else', 'author_email' => 'other@example.com', 'content' => 'Useful, thanks.', 'parent_id' => $parent->id,
+        ])->assertSessionHas('comment_sent', 'waiting');
+
+        $reply = PostComment::query()->where('parent_id', $parent->id)->firstOrFail();
+        $this->assertSame('Ada Eze', $reply->author_name);
+        $this->assertSame('ada@example.com', $reply->author_email);
     }
 
     public function test_closed_posts_refuse_comments_and_form_fillers_save_nothing(): void

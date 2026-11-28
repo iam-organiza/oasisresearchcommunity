@@ -88,6 +88,8 @@ class PostController extends Controller
                 'status' => $post->status->value,
                 'visibility' => $post->visibility->value,
                 'published_at' => $post->published_at?->format('Y-m-d\TH:i'),
+                // As readers see it, for the Publishing card's "On the site since …".
+                'published_on' => $post->published_at?->format('j M Y, g:i a'),
                 'tags' => $post->tags()->orderBy('name')->pluck('name')->implode(', '),
                 'featured_image_url' => $post->featured_image_url,
                 'is_live' => $post->isLive(),
