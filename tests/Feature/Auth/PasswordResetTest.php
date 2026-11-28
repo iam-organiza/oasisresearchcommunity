@@ -300,4 +300,20 @@ class PasswordResetTest extends TestCase
         $this->assertStringContainsString($user->email, $html);
         $this->assertStringContainsString(route('password.reset', ['token' => 'a-token', 'email' => $user->email]), $html);
     }
+
+    public function test_a_new_link_can_be_sent_from_the_dead_link_page(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+        $dead = route('password.reset', ['token' => 'invalid-token', 'email' => $user->email]);
+
+        $this->from($dead)->post(route('password.email'), ['email' => $user->email])
+            ->assertRedirect($dead);
+
+        $this->get($dead)->assertInertia(fn (Assert $page) => $page
+            ->component('auth/reset-link-expired')
+            ->where('sentTo', $user->email)
+            ->where('linkMinutes', 60));
+        Notification::assertSentTo($user, ResetPassword::class);
+    }
 }

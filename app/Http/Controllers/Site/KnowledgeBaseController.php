@@ -115,6 +115,11 @@ class KnowledgeBaseController extends Controller
 
         abort_unless($post->isLive() && $post->allow_comments, 403);
 
+        // Signed in: the form says "Commenting as …", so the account's own name and email are used.
+        if ($user = $request->user()) {
+            $request->merge(['author_name' => $user->name, 'author_email' => $user->email]);
+        }
+
         $validator = Validator::make($request->all(), [
             'author_name' => ['required', 'string', 'max:255'],
             'author_email' => ['required', 'email', 'max:255'],

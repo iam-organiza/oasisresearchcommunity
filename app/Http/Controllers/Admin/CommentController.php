@@ -33,6 +33,9 @@ class CommentController extends Controller
                 'content' => $comment->content,
                 'status' => $comment->status->value,
                 'is_reply' => $comment->parent_id !== null,
+                // To group the queue by post, with replies under the comment they answer.
+                'post_id' => $comment->post_id,
+                'parent_id' => $comment->parent_id,
                 // What a reply answers, so it can be judged in context.
                 'parent' => $comment->parent ? [
                     'author_name' => $comment->parent->author_name,
@@ -61,12 +64,24 @@ class CommentController extends Controller
             // From Undo: replies a rejection sent back to Waiting, to put up again.
             'reopen' => ['array'],
             'reopen.*' => ['integer'],
+            // "Approve both": a reply and the comment it answers, which has to be up for the reply to show.
+            'with_parent' => ['boolean'],
+            // From Undo of "Approve both": what the parent was before.
+            'parent_status' => ['nullable', Rule::enum(CommentStatus::class)],
+            // Sent by Undo: the toast says "Undone" and offers no Undo of the Undo.
+            'undoing' => ['boolean'],
         ]);
         $previous = $comment->status;
         $next = CommentStatus::from($data['status']);
 
-        // A reply shows only under an approved comment, so it cannot be approved on its own.
-        if ($next === CommentStatus::Approved && $comment->parent !== null && $comment->parent->status !== CommentStatus::Approved) {
+        $parent = $comment->parent;
+        $parentPrevious = null;
+
+        // A reply shows only under an approved comment, so it is approved on its own only once that comment is up.
+        if ($next === CommentStatus::Approved && $parent !== null && $parent->status !== CommentStatus::Approved && $request->boolean('with_parent')) {
+            $parentPrevious = $parent->status;
+            $parent->update(['status' => CommentStatus::Approved]);
+        } elseif ($next === CommentStatus::Approved && $parent !== null && $parent->status !== CommentStatus::Approved) {
             Inertia::flash('toast', [
                 'type' => 'error',
                 'message' => "Approve the comment by {$comment->parent->author_name} first. A reply shows only under an approved comment.",
@@ -76,6 +91,11 @@ class CommentController extends Controller
         }
 
         $comment->update(['status' => $next]);
+
+        // Undo of "Approve both" takes the parent back to where it was too.
+        if ($parent !== null && isset($data['parent_status'])) {
+            $parent->update(['status' => CommentStatus::from($data['parent_status'])]);
+        }
 
         // A reply should not stay visible under a comment that was taken down.
         $sentBack = [];
@@ -98,17 +118,35 @@ class CommentController extends Controller
 
         $replies = count($sentBack) === 1 ? 'Its reply went' : 'Its '.count($sentBack).' replies went';
 
+        if ($request->boolean('undoing')) {
+            Inertia::flash('toast', [
+                'type' => 'success',
+                'undone' => true,
+                'message' => match ($next) {
+                    CommentStatus::Approved => 'Undone: it is on the post again.',
+                    CommentStatus::Rejected => 'Undone: rejected again.',
+                    CommentStatus::Pending => 'Undone: back to Waiting.',
+                }.($sentBack !== [] ? " {$replies} back to Waiting." : ''),
+            ]);
+
+            return back();
+        }
+
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => match ($next) {
-                CommentStatus::Approved => 'Approved. It is on the post now.',
-                CommentStatus::Rejected => 'Rejected. It stays off the site.',
-                CommentStatus::Pending => 'Moved back to Waiting.',
+            'message' => match (true) {
+                $parentPrevious !== null => "Approved, with the comment by {$parent->author_name} it answers. Both are on the post now.",
+                default => match ($next) {
+                    CommentStatus::Approved => 'Approved. It is on the post now.',
+                    CommentStatus::Rejected => 'Rejected. It stays off the site.',
+                    CommentStatus::Pending => 'Moved back to Waiting.',
+                },
             }.($sentBack !== [] ? " {$replies} back to Waiting." : ''),
             // Undo puts it back as it was, replies included.
             'undo' => [
                 'url' => route('admin.comments.update', $comment),
-                'data' => ['status' => $previous->value, 'reopen' => $sentBack],
+                'data' => ['status' => $previous->value, 'reopen' => $sentBack]
+                    + ($parentPrevious !== null ? ['parent_status' => $parentPrevious->value] : []),
             ],
         ]);
 

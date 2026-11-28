@@ -13,6 +13,8 @@ export type FlashToast = {
     message: string;
     /** Puts back what the action changed: a PATCH to this address with this data. */
     undo?: { url: string; data: Record<string, unknown> };
+    /** The answer to an Undo: it updates the toast that was undone instead of opening a new one. */
+    undone?: boolean;
 };
 
 export type AuthLayoutProps = {

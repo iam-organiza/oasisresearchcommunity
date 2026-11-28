@@ -9,27 +9,12 @@ export function useFlashToast(): void {
             const flash = (event as CustomEvent).detail?.flash;
             const data = flash?.toast as FlashToast | undefined;
 
-            if (!data) {
+            // The answer to an Undo updates the slip that was undone (see runUndo), not a new one.
+            if (!data || data.undone) {
                 return;
             }
 
-            const undo = data.undo;
-
-            showToast(
-                data.type,
-                data.message,
-                undo
-                    ? {
-                          label: 'Undo',
-                          onClick: () =>
-                              router.patch(
-                                  undo.url,
-                                  undo.data as Record<string, string>,
-                                  { preserveScroll: true },
-                              ),
-                      }
-                    : undefined,
-            );
+            showToast(data.type, data.message, undefined, data.undo);
         });
     }, []);
 }

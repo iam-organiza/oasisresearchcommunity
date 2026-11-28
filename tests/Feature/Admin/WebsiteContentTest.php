@@ -117,7 +117,7 @@ class WebsiteContentTest extends TestCase
                 ->where('entries.data.0.section', 'Contact & social')
                 ->where('entries.data.0.by', 'Ada Okoro')
                 ->where('entries.data.0.is_current', true)
-                ->where('entries.data.0.changes', [['field' => 'Tagline', 'before' => 'First', 'after' => 'Second']])
+                ->where('entries.data.0.changes', [['field' => 'Tagline', 'kind' => 'text', 'before' => 'First', 'after' => 'Second']])
                 ->where('entries.data.1.is_current', false)
                 ->where('sections.9.key', 'contact')
                 ->where('sections.9.is_original', false)
@@ -313,11 +313,50 @@ class WebsiteContentTest extends TestCase
 
         // The history counts words rather than repeating the whole text, and the original can come back.
         $this->get(route('admin.website.history'))
-            ->assertInertia(fn (Assert $page) => $page->where('entries.data.0.changes.0', ['field' => 'Text', 'before' => '7 words', 'after' => '3 words']));
+            ->assertInertia(fn (Assert $page) => $page->where('entries.data.0.changes.0', ['field' => 'Text', 'kind' => 'note', 'text' => '7 words → 3 words']));
         $this->post(route('admin.website.restore-original', 'legal.privacy'))->assertSessionHasNoErrors();
         $this->get(route('privacy'))
             ->assertSee('Last updated 27 November 2026')
             ->assertSee('Nigeria Data Protection Act')
             ->assertSee('privacy@oasis.test');
+    }
+
+    public function test_the_history_shows_just_what_changed_and_filters_by_area(): void
+    {
+        $this->actingAs($this->staff(UserRole::Admin));
+
+        $this->put(route('admin.website.update', 'home.benefits'), [
+            'intro' => 'Benefits.',
+            'benefits' => [
+                ['title' => 'Information', 'text' => 'Frequent updates on research opportunities in academics and other industries, e.g. grants'],
+                ['title' => 'Payment', 'text' => 'Paid consulting'],
+                ['title' => 'Mentoring', 'text' => 'Pairing with senior researchers'],
+            ],
+        ])->assertSessionHasNoErrors();
+        $this->put(route('admin.website.update', 'contact'), $this->contact())->assertSessionHasNoErrors();
+
+        $this->get(route('admin.website.history', ['area' => 'home']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('area', 'home')
+                ->has('entries.data', 1)
+                ->where('entries.data.0.day', 'Today')
+                ->where('entries.data.0.is_current', true)
+                ->where('entries.data.0.changes.1', [
+                    'field' => 'Benefits',
+                    'kind' => 'list',
+                    'added' => ['Mentoring: Pairing with senior researchers'],
+                    'removed' => ['Services: Up to 100% waivers on publishing and author visibility services for subscribed members.'],
+                    'changed' => [['label' => 'Payment', 'before' => 'Paid participation on research consulting projects for our corporate clients and public sector.', 'after' => 'Paid consulting']],
+                ]));
+
+        // Social links are compared one platform at a time; an unknown area shows everything.
+        $this->get(route('admin.website.history', ['area' => 'nowhere']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('area', null)
+                ->has('entries.data', 2)
+                ->where('entries.data.0.changes', fn ($changes) => collect($changes)->firstWhere('field', 'Social links')['removed'] === [
+                    'Instagram: https://www.instagram.com/oasisresearchcommunity?igsh=cXFvY3ptdWdrN2Y0',
+                    'WhatsApp: https://chat.whatsapp.com/Cv4rf5VhifrE5qlx2Oxrqd?mode=hq1tcli',
+                ]));
     }
 }

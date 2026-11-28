@@ -135,6 +135,14 @@ class FeaturedMemberManagementTest extends TestCase
 
         $this->assertFalse($bola->refresh()->is_visible);
         $this->get(route('home'))->assertSee('Ada Okoro')->assertDontSee('Bola Okoro');
+
+        // Undo puts her back and says so, without another Undo.
+        $this->patch(route('admin.featured-members.visibility', $bola), ['is_visible' => true, 'undoing' => true])
+            ->assertSessionHas('inertia.flash_data.toast.message', 'Undone: Bola Okoro is on the home page again.')
+            ->assertSessionMissing('inertia.flash_data.toast.undo');
+        $this->assertTrue($bola->refresh()->is_visible);
+        $this->patch(route('admin.featured-members.visibility', $bola), ['is_visible' => false]);
+        $this->get(route('home'))->assertDontSee('Bola Okoro');
         $this->get(route('admin.featured-members.index'))->assertOk();
         $this->assertSame(2, FeaturedMember::count());
 

@@ -1,15 +1,17 @@
 import { Form, Head } from '@inertiajs/react';
+import { Check, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { Notice } from '@/components/notice';
-import { PasswordChecklist } from '@/components/password-checklist';
+import { meetsAll, PasswordChecklist } from '@/components/password-checklist';
 import type { PasswordRequirement } from '@/components/password-checklist';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { accountForm } from '@/lib/account-form';
+import { cn } from '@/lib/utils';
+import { login } from '@/routes';
 import { request, update } from '@/routes/password';
 
 type Props = {
@@ -28,6 +30,10 @@ export default function ResetPassword({
     passwordChecklist,
 }: Props) {
     const [password, setPassword] = useState('');
+    const [again, setAgain] = useState('');
+    const matches = again !== '' && again === password;
+    // The button waits until the rules the page can check are met and both copies match.
+    const ready = meetsAll(passwordChecklist, password) && matches;
     const newLink = request({ query: email ? { email } : {} });
 
     return (
@@ -49,22 +55,31 @@ export default function ResetPassword({
                 {({ processing, errors }) => (
                     <div className="grid gap-6">
                         <div className="grid gap-2">
-                            <Label
-                                htmlFor="email"
-                                className={accountForm.label}
-                            >
-                                Account
-                            </Label>
-                            {/* Fixed by the reset link, so it is shown on the pale tone and cannot be edited.
-                                autoComplete="username" lets a password manager save the new password against it. */}
-                            <Input
-                                id="email"
+                            {/* Whose password this is: fixed by the reset link. */}
+                            <div className="flex items-center gap-3 rounded-card bg-brand-sheet p-4 ring-1 ring-brand-line">
+                                <span
+                                    aria-hidden
+                                    className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-desk text-brand-navy"
+                                >
+                                    <UserRound className="size-5" />
+                                </span>
+                                <p className="min-w-0 text-brand-navy/70">
+                                    For{' '}
+                                    <span className="font-semibold break-all text-brand-navy">
+                                        {email}
+                                    </span>
+                                </p>
+                            </div>
+                            {/* Kept for password managers, so they save the new password against this account. */}
+                            <input
                                 type="email"
                                 name="email"
                                 autoComplete="username"
                                 value={email}
-                                className={`${accountForm.field} bg-brand-paper text-brand-navy/70`}
                                 readOnly
+                                tabIndex={-1}
+                                aria-hidden
+                                className="sr-only"
                             />
                             <InputError
                                 message={errors.email}
@@ -126,22 +141,65 @@ export default function ResetPassword({
                                 autoComplete="new-password"
                                 className={accountForm.field}
                                 passwordrules={passwordRules}
+                                aria-describedby="password-match"
+                                onChange={(event) =>
+                                    setAgain(event.target.value)
+                                }
                             />
                             <InputError
                                 message={errors.password_confirmation}
                                 className={accountForm.error}
                             />
+                            <p
+                                id="password-match"
+                                aria-live="polite"
+                                className={cn(
+                                    'flex items-start gap-2 text-sm',
+                                    matches
+                                        ? 'text-foreground'
+                                        : 'text-muted-foreground',
+                                )}
+                            >
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
+                                        matches
+                                            ? 'border-brand-navy bg-brand-navy text-white'
+                                            : 'border-current opacity-60',
+                                    )}
+                                >
+                                    {matches && (
+                                        <Check
+                                            className="size-3"
+                                            strokeWidth={3.5}
+                                        />
+                                    )}
+                                </span>
+                                {matches
+                                    ? 'Matches'
+                                    : again === ''
+                                      ? 'Type the same password again'
+                                      : 'Doesn’t match yet'}
+                            </p>
                         </div>
 
                         <button
                             type="submit"
                             className={accountForm.submit}
-                            disabled={processing}
+                            disabled={processing || !ready}
                             data-test="reset-password-button"
                         >
                             {processing && <Spinner />}
                             Save new password
                         </button>
+
+                        <div className={accountForm.footer}>
+                            Not your account?{' '}
+                            <TextLink href={login()} className="font-semibold">
+                                Log in
+                            </TextLink>
+                        </div>
                     </div>
                 )}
             </Form>

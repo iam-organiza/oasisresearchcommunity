@@ -8,6 +8,7 @@ import RichTextEditor from '@/components/rich-text-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { showToast } from '@/components/ui/sonner';
 import { useUnsavedChanges } from '@/hooks/use-unsaved-changes';
 import { store as storeCategory } from '@/routes/admin/categories';
@@ -35,6 +36,7 @@ type PostData = {
     status: string;
     visibility: string;
     published_at: string | null;
+    published_on: string | null;
     tags: string;
     featured_image_url: string | null;
     is_live: boolean;
@@ -251,16 +253,38 @@ export default function PostForm({ post, defaultAuthor, categories }: Props) {
         );
     };
 
-    // The button names what saving does with the post as it is set.
-    const saveLabel =
-        data.visibility === 'private' && data.status === 'published'
-            ? 'Save for editors'
-            : ({
-                  draft: 'Save draft',
-                  published: post?.is_live ? 'Update post' : 'Publish now',
-                  scheduled: 'Schedule',
-                  archived: 'Archive',
-              }[data.status] ?? 'Save post');
+    // The button names what saving will do: the change of status if there is one, otherwise "Save changes".
+    const statusChanged = !post || post.status !== data.status;
+    const saveLabel = !statusChanged
+        ? 'Save changes'
+        : data.status === 'published' && data.visibility === 'private'
+          ? 'Save for editors'
+          : ({
+                draft: post ? 'Move to drafts' : 'Save draft',
+                published: 'Publish now',
+                scheduled: 'Schedule',
+                archived: 'Archive',
+            }[data.status] ?? 'Save post');
+
+    // Where the post stands now, as saved: the first line of the Publishing card.
+    const standing = !post
+        ? 'Not saved yet. Readers will see it once it is published.'
+        : post.status === 'scheduled' && !post.is_live
+          ? `Scheduled for ${post.published_on}. Readers cannot see it yet.`
+          : post.is_live
+            ? `On the site since ${post.published_on}.`
+            : post.status === 'archived'
+              ? 'Archived: taken off the site, kept here.'
+              : post.visibility === 'private' && post.status !== 'draft'
+                ? 'Editors and admins only: readers never see it.'
+                : 'Draft: readers cannot see it yet.';
+
+    // The date applies to Scheduled, and to Published when backdating; it stays out of the way otherwise.
+    const [changingDate, setChangingDate] = useState(false);
+    const showDate =
+        data.status === 'scheduled' ||
+        (data.status === 'published' &&
+            (changingDate || data.published_at !== (post?.published_at ?? '')));
 
     // Enter in a one-line box would save (and maybe publish) the whole post.
     const holdEnter = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -276,15 +300,33 @@ export default function PostForm({ post, defaultAuthor, categories }: Props) {
         }
     };
 
+    // Quiet until something changes, as on the Website screens.
     const saveButton = (className?: string) => (
         <Button
             type="submit"
             size="lg"
-            disabled={form.processing}
+            variant={form.isDirty ? 'default' : 'outline'}
+            disabled={form.processing || !form.isDirty}
             className={className}
         >
             {form.processing ? 'Saving' : saveLabel}
         </Button>
+    );
+
+    const saveState = (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {form.isDirty && !form.processing ? (
+                <>
+                    <span
+                        aria-hidden
+                        className="size-2 rounded-full bg-brand-crimson"
+                    />
+                    Not saved yet
+                </>
+            ) : (
+                !form.processing && 'No changes'
+            )}
+        </p>
     );
 
     return (
@@ -522,50 +564,127 @@ export default function PostForm({ post, defaultAuthor, categories }: Props) {
 
                     <aside className="grid content-start gap-6 lg:grid-cols-2 xl:sticky xl:top-6 xl:max-h-[calc(100svh-3rem)] xl:w-96 xl:shrink-0 xl:grid-cols-1 xl:overflow-y-auto xl:overscroll-contain">
                         <RailCard title="Publishing">
-                            <Field
-                                id="status"
-                                label="Status"
-                                error={errors.status}
+                            <p
+                                className={cn(
+                                    'flex items-start gap-2 rounded-control px-3 py-2 text-sm',
+                                    post?.is_live
+                                        ? 'bg-brand-navy/5 dark:bg-brand-on-dark/10'
+                                        : 'bg-muted',
+                                )}
                             >
-                                <select
-                                    id="status"
-                                    value={data.status}
-                                    onChange={(event) =>
-                                        setData('status', event.target.value)
-                                    }
-                                    className={selectClass}
-                                >
-                                    <option value="draft">Draft</option>
-                                    <option value="published">Published</option>
-                                    <option value="scheduled">Scheduled</option>
-                                    <option value="archived">Archived</option>
-                                </select>
-                            </Field>
-
-                            <Field
-                                id="published_at"
-                                label="Publish date"
-                                hint={
-                                    data.status === 'scheduled'
-                                        ? 'The post appears on the site at this time.'
-                                        : data.status === 'published'
-                                          ? 'Left empty, it is dated now. For a later date, choose Scheduled.'
-                                          : 'When it goes out. Left empty, it is dated when published.'
-                                }
-                                error={errors.published_at}
-                            >
-                                <Input
-                                    id="published_at"
-                                    type="datetime-local"
-                                    value={data.published_at}
-                                    onChange={(event) =>
-                                        setData(
-                                            'published_at',
-                                            event.target.value,
-                                        )
-                                    }
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        'mt-1.5 size-2 shrink-0 rounded-full',
+                                        post?.is_live
+                                            ? 'bg-brand-navy dark:bg-brand-on-dark'
+                                            : 'bg-muted-foreground/50',
+                                    )}
                                 />
-                            </Field>
+                                {standing}
+                            </p>
+
+                            {/* The four statuses as labelled choices, each saying what it means. */}
+                            <fieldset className="grid gap-1">
+                                <legend className="mb-2 text-sm font-semibold">
+                                    Status
+                                </legend>
+                                {(
+                                    [
+                                        [
+                                            'draft',
+                                            'Draft',
+                                            'Only editors and admins see it.',
+                                        ],
+                                        [
+                                            'published',
+                                            'Published',
+                                            'On the site for readers.',
+                                        ],
+                                        [
+                                            'scheduled',
+                                            'Scheduled',
+                                            'Goes out at a time you set.',
+                                        ],
+                                        [
+                                            'archived',
+                                            'Archived',
+                                            'Taken off the site, kept here.',
+                                        ],
+                                    ] as const
+                                ).map(([value, label, meaning]) => (
+                                    <label
+                                        key={value}
+                                        className={cn(
+                                            '-mx-1 flex cursor-pointer items-start gap-3 rounded-control px-2 py-2 transition-colors hover:bg-accent',
+                                            data.status === value &&
+                                                'bg-accent ring-1 ring-border',
+                                        )}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="status"
+                                            value={value}
+                                            checked={data.status === value}
+                                            onChange={() =>
+                                                setData('status', value)
+                                            }
+                                            className="mt-1 size-4 accent-primary"
+                                        />
+                                        <span>
+                                            <span className="text-sm font-semibold">
+                                                {label}
+                                            </span>
+                                            <span className="block text-sm text-muted-foreground">
+                                                {meaning}
+                                            </span>
+                                        </span>
+                                    </label>
+                                ))}
+                                <InputError
+                                    className="font-semibold text-destructive"
+                                    message={errors.status}
+                                />
+                            </fieldset>
+
+                            {showDate ? (
+                                <Field
+                                    id="published_at"
+                                    label={
+                                        data.status === 'scheduled'
+                                            ? 'Goes out on'
+                                            : 'Publish date'
+                                    }
+                                    hint={
+                                        data.status === 'scheduled'
+                                            ? 'The post appears on the site at this time.'
+                                            : 'The date readers see. Left empty, it is dated now.'
+                                    }
+                                    error={errors.published_at}
+                                >
+                                    <Input
+                                        id="published_at"
+                                        type="datetime-local"
+                                        value={data.published_at}
+                                        onChange={(event) =>
+                                            setData(
+                                                'published_at',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            ) : (
+                                data.status === 'published' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setChangingDate(true)}
+                                        className="justify-self-start text-sm font-semibold underline decoration-border underline-offset-4 hover:decoration-current"
+                                    >
+                                        Change the publish date
+                                    </button>
+                                )
+                            )}
 
                             <Field
                                 id="visibility"
@@ -595,7 +714,10 @@ export default function PostForm({ post, defaultAuthor, categories }: Props) {
                                 </select>
                             </Field>
 
-                            {saveButton('w-full')}
+                            <div className="grid gap-2 border-t border-border pt-4">
+                                {saveButton('w-full')}
+                                {saveState}
+                            </div>
                         </RailCard>
 
                         <RailCard title="Main image">
@@ -836,8 +958,9 @@ export default function PostForm({ post, defaultAuthor, categories }: Props) {
                     </aside>
                 </div>
 
-                <div className="mt-8 flex flex-wrap gap-2">
+                <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
                     {saveButton()}
+                    {saveState}
                     <Button asChild variant="outline" size="lg">
                         <Link href={index()}>Back to posts</Link>
                     </Button>

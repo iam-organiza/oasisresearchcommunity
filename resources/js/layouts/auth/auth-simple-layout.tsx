@@ -17,7 +17,7 @@ export default function AuthSimpleLayout({
     const { tagline } = usePage().props;
 
     return (
-        <div className="grid min-h-svh bg-brand-paper font-sans text-brand-navy lg:grid-cols-12">
+        <div className="theme-light grid min-h-svh bg-brand-paper font-sans text-brand-navy lg:grid-cols-12">
             <aside className="relative hidden flex-col justify-between overflow-clip bg-brand-navy p-14 text-white lg:col-span-5 lg:flex">
                 <a href={home.url()} className="w-fit">
                     <img
