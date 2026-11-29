@@ -51,6 +51,8 @@ class HandleInertiaRequests extends Middleware
                 ],
                 // On the register (any standing), for the member-only links in the sidebar.
                 'isMember' => (bool) $request->user()?->membership()->exists(),
+                // Active and not lapsed: the member directory is theirs.
+                'isCurrentMember' => (bool) $request->user()?->membership()->whereNotNull('activated_at')->whereNull('lapsed_at')->exists(),
             ],
             // Comments waiting for a decision, for the count beside "Comments" in the sidebar.
             'pendingComments' => fn () => $request->user()?->role->canManageContent()

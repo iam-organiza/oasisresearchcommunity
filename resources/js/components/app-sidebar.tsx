@@ -46,6 +46,7 @@ import { index as inductionPacks } from '@/routes/admin/packs';
 import { index as comments } from '@/routes/admin/comments';
 import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
+import { index as memberDirectory } from '@/routes/members';
 import { index as posts } from '@/routes/admin/posts';
 import {
     account,
@@ -123,6 +124,15 @@ const accountNavItems: NavItem[] = [
         title: 'Fees and payments',
         href: account(),
         icon: ReceiptText,
+    },
+];
+
+// For current members only (phase 2).
+const currentMemberNavItems: NavItem[] = [
+    {
+        title: 'Member directory',
+        href: memberDirectory(),
+        icon: Users,
     },
 ];
 
@@ -237,6 +247,7 @@ export function AppSidebar() {
             items: [
                 accountNavItems[0],
                 ...(auth.isMember ? memberNavItems : []),
+                ...(auth.isCurrentMember ? currentMemberNavItems : []),
                 ...accountNavItems.slice(1),
             ],
         },

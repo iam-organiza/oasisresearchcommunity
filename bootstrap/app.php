@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureCurrentMember;
 use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -22,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
-        $middleware->alias(['staff' => EnsureStaff::class]);
+        $middleware->alias(['staff' => EnsureStaff::class, 'current.member' => EnsureCurrentMember::class]);
 
         // Logged-in visitors on log-in, sign-up and password reset pages.
         $middleware->redirectUsersTo(fn (Request $request) => SignedInRedirect::to($request));

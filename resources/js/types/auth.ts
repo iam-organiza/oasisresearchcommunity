@@ -23,4 +23,6 @@ export type Auth = {
     };
     /** On the member register, whatever their standing. */
     isMember: boolean;
+    /** Active and not lapsed: the member directory is open to them. */
+    isCurrentMember: boolean;
 };

@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\Website\SectionController as WebsiteSectionContro
 use App\Http\Controllers\Membership\ApplicationController;
 use App\Http\Controllers\Membership\ApplicationDocumentController;
 use App\Http\Controllers\Membership\CertificateController;
+use App\Http\Controllers\Membership\DirectoryController;
 use App\Http\Controllers\Membership\ExamController;
 use App\Http\Controllers\Membership\InductionController;
 use App\Http\Controllers\Membership\MembershipController;
@@ -198,6 +199,13 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
 
 // Fees and payments sit beside My membership rather than under it, so the
 // sidebar marks only one of them as the current page.
+// The member directory (phase 2): signed-in current members only.
+Route::middleware(['auth', 'verified', 'current.member'])->prefix('members')->name('members.')->group(function () {
+    Route::get('/', [DirectoryController::class, 'index'])->name('index');
+    Route::get('{ref}', [DirectoryController::class, 'show'])->where('ref', '[A-Za-z0-9-]{8,64}')->name('show');
+    Route::get('{ref}/cv', [DirectoryController::class, 'cv'])->where('ref', '[A-Za-z0-9-]{8,64}')->middleware('throttle:30,1')->name('cv');
+});
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('payments', [AccountController::class, 'show'])->name('membership.account');
     Route::post('payments/charges/{charge}', [OnlinePaymentController::class, 'start'])->middleware('throttle:10,1')->name('membership.payments.start');
