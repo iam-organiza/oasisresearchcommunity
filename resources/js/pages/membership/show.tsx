@@ -1,10 +1,20 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Award, Check, IdCard } from 'lucide-react';
+import {
+    Award,
+    BookOpen,
+    Check,
+    Copy,
+    ExternalLink,
+    IdCard,
+    Library,
+    ShieldCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import Heading from '@/components/heading';
 import { useConfirm } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
+import { useClipboard } from '@/hooks/use-clipboard';
 import { cn } from '@/lib/utils';
 import InputError from '@/components/input-error';
 import {
@@ -82,8 +92,17 @@ type MembershipCard = {
     joined_on: string;
     active: boolean;
     status: string;
+    standing: 'awaiting' | 'current' | 'lapsed';
     owed: number;
     next_due: { amount: number; on: string } | null;
+    due_now: {
+        amount: number;
+        year: number | null;
+        grace_ends: string | null;
+        grace_over: boolean;
+    } | null;
+    verify_url: string | null;
+    journals: { url: string; discount: number };
     induction: Induction;
 };
 
@@ -400,15 +419,21 @@ function MemberCard({ membership }: { membership: MembershipCard }) {
     );
 }
 
-/** Left column for someone admitted: pay what is owed, or nothing to do. */
+/**
+ * The one thing to do now for someone admitted: pay the induction fee,
+ * catch up after lapsing, pay a subscription that has fallen due, choose
+ * how to receive the induction, or nothing.
+ */
 function MemberNextStep({ membership }: { membership: MembershipCard }) {
     const payButton = (
         <Button asChild size="lg" className={onNavy}>
             <Link href={account()}>Go to fees and payments</Link>
         </Button>
     );
+    const due = membership.due_now;
+    const year = due?.year ? `${due.year} ` : '';
 
-    if (!membership.active) {
+    if (membership.standing === 'awaiting') {
         return (
             <NextStep
                 title={
@@ -426,6 +451,40 @@ function MemberNextStep({ membership }: { membership: MembershipCard }) {
             </NextStep>
         );
     }
+    if (membership.standing === 'lapsed') {
+        return (
+            <NextStep
+                title={
+                    membership.owed > 0
+                        ? `Pay ${naira(membership.owed)} to be a current member again`
+                        : 'Your membership has lapsed'
+                }
+                actions={payButton}
+            >
+                <p>
+                    Your subscription went unpaid past its 30 days&rsquo; grace,
+                    so your membership has lapsed. You keep your number and
+                    grade; you are a current member again once what you owe is
+                    paid.
+                </p>
+            </NextStep>
+        );
+    }
+    if (due) {
+        return (
+            <NextStep
+                title={`Your ${year}subscription of ${naira(due.amount)} is due`}
+                actions={payButton}
+            >
+                <p>
+                    {due.grace_ends
+                        ? `Pay by ${due.grace_ends} to stay a current member.`
+                        : 'Pay it to stay a current member.'}{' '}
+                    You can pay in parts, online or by bank transfer.
+                </p>
+            </NextStep>
+        );
+    }
     if (membership.owed > 0) {
         return (
             <NextStep
@@ -436,23 +495,193 @@ function MemberNextStep({ membership }: { membership: MembershipCard }) {
             </NextStep>
         );
     }
+    if (membership.induction.choice === null) {
+        return (
+            <NextStep
+                title="Choose how you will receive your induction"
+                actions={
+                    <Button asChild size="lg" className={onNavy}>
+                        <a href="#induction">Choose now</a>
+                    </Button>
+                }
+            >
+                <p>
+                    You are a current member. Collect your induction pack at the
+                    ceremony, or have it posted to you.
+                </p>
+            </NextStep>
+        );
+    }
 
     return (
         <NextStep
-            title="You are a full member"
+            title="You are a current member"
             actions={
-                <Button asChild size="lg" className={onNavy}>
-                    {/* The Knowledge Base is not a React page, so a plain link loads it in full. */}
-                    <a href={knowledgeBase.url()}>Go to the Knowledge Base</a>
-                </Button>
+                membership.documents ? (
+                    <Button asChild size="lg" className={onNavy}>
+                        <a href={membership.documents.certificate}>
+                            <Award />
+                            Get your certificate
+                        </a>
+                    </Button>
+                ) : undefined
             }
         >
             <p>
                 Nothing to pay for now.
-                {membership.induction.choice === null &&
-                    ' Choose below how you will receive your induction.'}
+                {membership.next_due &&
+                    ` Your next subscription, ${naira(membership.next_due.amount)}, is due on ${membership.next_due.on}.`}
             </p>
         </NextStep>
+    );
+}
+
+/** One benefit: an icon, what it is, and what to do with it. */
+function Benefit({
+    icon,
+    title,
+    children,
+    action,
+}: {
+    icon: ReactNode;
+    title: string;
+    children: ReactNode;
+    action?: ReactNode;
+}) {
+    return (
+        <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 py-5 first:pt-0 last:pb-0">
+            <span
+                aria-hidden
+                className="grid size-10 place-items-center rounded-full bg-brand-paper text-brand-crimson-strong dark:bg-white/10 dark:text-brand-on-dark [&_svg]:size-5"
+            >
+                {icon}
+            </span>
+            <div className="grid gap-1.5">
+                <h3 className="font-semibold">{title}</h3>
+                <div className="grid gap-2 text-sm text-muted-foreground">
+                    {children}
+                </div>
+                {action && (
+                    <div className="mt-1.5 flex flex-wrap gap-2">{action}</div>
+                )}
+            </div>
+        </li>
+    );
+}
+
+/**
+ * What membership gives them, each with what to do: half-price publishing in
+ * OASIS Journals, proof anyone can check, and the Knowledge Base. Only once
+ * they have a number; while lapsed, the discount and the "current" check
+ * come back when they pay.
+ */
+function MemberBenefits({ membership }: { membership: MembershipCard }) {
+    const [copied, copy] = useClipboard();
+    if (!membership.number) {
+        return null;
+    }
+    const lapsed = membership.standing === 'lapsed';
+    const journalsHost = membership.journals.url.replace(
+        /^https?:\/\/(www\.)?/,
+        '',
+    );
+
+    return (
+        <Card title="What your membership gives you">
+            {lapsed && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                    While your membership has lapsed, OASIS Journals charges the
+                    full fee and checks show you as not current. Both come back
+                    once you are current again.
+                </p>
+            )}
+            <ul className="mt-6 divide-y divide-border">
+                <Benefit
+                    icon={<BookOpen />}
+                    title={`${membership.journals.discount}% off publishing in OASIS Journals`}
+                    action={
+                        <Button asChild variant="outline" size="sm">
+                            <a
+                                href={membership.journals.url}
+                                target="_blank"
+                                rel="noopener"
+                            >
+                                Go to OASIS Journals
+                                <ExternalLink />
+                                <span className="sr-only">
+                                    (opens in a new tab)
+                                </span>
+                            </a>
+                        </Button>
+                    }
+                >
+                    <p>
+                        When the editors accept your manuscript, {journalsHost}{' '}
+                        checks that you are a current member and takes{' '}
+                        {membership.journals.discount}% off the publication fee.
+                        Submit with this account&rsquo;s email address, or add
+                        your number, {membership.number}, to your profile there.
+                    </p>
+                </Benefit>
+                <Benefit
+                    icon={<ShieldCheck />}
+                    title="Proof anyone can check"
+                    action={
+                        membership.verify_url && (
+                            <>
+                                <Button asChild variant="outline" size="sm">
+                                    <a href={membership.verify_url}>
+                                        <ShieldCheck />
+                                        See your check
+                                    </a>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        copy(membership.verify_url as string)
+                                    }
+                                >
+                                    {copied === membership.verify_url ? (
+                                        <Check />
+                                    ) : (
+                                        <Copy />
+                                    )}
+                                    {copied === membership.verify_url
+                                        ? 'Link copied'
+                                        : 'Copy your check link'}
+                                </Button>
+                            </>
+                        )
+                    }
+                >
+                    <p>
+                        Your certificate and member card carry a QR code.
+                        Scanning it, or opening your check link, shows an
+                        employer or client your name, grade and whether you are
+                        a current member today.
+                    </p>
+                </Benefit>
+                <Benefit
+                    icon={<Library />}
+                    title="The Knowledge Base"
+                    action={
+                        <Button asChild variant="outline" size="sm">
+                            {/* Not a React page, so a plain link loads it in full. */}
+                            <a href={knowledgeBase.url()}>
+                                Go to the Knowledge Base
+                            </a>
+                        </Button>
+                    }
+                >
+                    <p>
+                        Guides and articles on research methods, ethics and
+                        publishing from OASIS Research Community.
+                    </p>
+                </Benefit>
+            </ul>
+        </Card>
     );
 }
 
@@ -527,9 +756,10 @@ function InductionChoice({
 
     return (
         <form
+            id="induction"
             onSubmit={save}
             noValidate
-            className="@container grid gap-5 rounded-card border border-border bg-background p-6 md:p-8"
+            className="@container grid scroll-mt-6 gap-5 rounded-card border border-border bg-background p-6 md:p-8"
         >
             <div>
                 <h2 className="text-heading03 font-semibold">Your induction</h2>
@@ -1050,7 +1280,7 @@ export default function MembershipShow({
                     title="My membership"
                     description={
                         membership
-                            ? 'Your grade, membership number and chapter.'
+                            ? 'What to do next, what your membership gives you, and your grade and number.'
                             : application
                               ? 'Where your application stands and what comes next.'
                               : 'Welcome to OASIS Research Community. What would you like to do?'
@@ -1072,6 +1302,7 @@ export default function MembershipShow({
                                 <div className="@4xl:hidden">
                                     <MemberCard membership={membership} />
                                 </div>
+                                <MemberBenefits membership={membership} />
                                 <InductionChoice
                                     induction={membership.induction}
                                     regions={regions}
