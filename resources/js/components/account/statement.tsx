@@ -208,6 +208,13 @@ function ChargeRow({
                     </h3>
                     <p className="text-sm text-muted-foreground">
                         Added {charge.added_on}
+                        {charge.plan && charge.plan.parts > 1 && (
+                            <>
+                                . {charge.plan.label}
+                                {charge.plan.current &&
+                                    `; part ${charge.plan.current.part} due ${charge.plan.current.on}`}
+                            </>
+                        )}
                     </p>
                 </div>
                 <div className="flex items-center gap-3">

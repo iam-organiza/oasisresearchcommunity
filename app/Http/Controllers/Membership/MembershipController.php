@@ -51,11 +51,11 @@ class MembershipController extends Controller
                     $membership->lapsed_at !== null => 'lapsed',
                     default => 'current',
                 },
-                // The oldest subscription that has fallen due and is still unpaid, with the last day of its grace.
+                // The oldest subscription (or part of one) that has fallen due and is still unpaid, with the last day of its grace.
                 'due_now' => ($due = $charges
-                    ->filter(fn (Charge $charge) => $charge->kind === ChargeKind::Subscription && $charge->due_on !== null && ! $charge->due_on->isFuture() && $charge->balance() > 0)
+                    ->filter(fn (Charge $charge) => $charge->kind === ChargeKind::Subscription && $charge->dueNowAmount() > 0)
                     ->sortBy('due_on')->first()) ? [
-                        'amount' => $due->balance(),
+                        'amount' => $due->dueNowAmount(),
                         'year' => $due->year,
                         'grace_ends' => $due->graceEndsOn()?->format('j F Y'),
                         'grace_over' => $due->graceEndsOn()?->lt(today()) === true,
@@ -65,11 +65,11 @@ class MembershipController extends Controller
                     'url' => config('services.journals.url'),
                     'discount' => (int) config('services.journals.member_discount'),
                 ],
-                // Only what is due now; a subscription that falls due later is shown as upcoming.
-                'owed' => (int) $charges->reject(fn (Charge $charge) => $charge->due_on?->isFuture() === true)->sum(fn (Charge $charge) => $charge->balance()),
-                'next_due' => ($next = $charges->filter(fn (Charge $charge) => $charge->due_on?->isFuture() === true && $charge->balance() > 0)->sortBy('due_on')->first()) ? [
-                    'amount' => $next->balance(),
-                    'on' => $next->due_on->format('j M Y'),
+                // Only what is due now; a subscription (or a part of one) that falls due later is shown as upcoming.
+                'owed' => (int) $charges->sum(fn (Charge $charge) => $charge->dueNowAmount()),
+                'next_due' => ($next = $charges->map(fn (Charge $charge) => $charge->upcomingInstalment())->filter()->sortBy(fn (array $part) => $part['due_on']->toDateString())->first()) ? [
+                    'amount' => $next['left'],
+                    'on' => $next['due_on']->format('j M Y'),
                 ] : null,
                 // How they receive their induction: at the ceremony, or the pack posted (OASIS, 2026-11-27).
                 'induction' => [

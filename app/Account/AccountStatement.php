@@ -2,8 +2,10 @@
 
 namespace App\Account;
 
+use App\Enums\Account\ChargeKind;
 use App\Models\AccountEvent;
 use App\Models\Charge;
+use App\Models\Membership;
 use App\Models\Payment;
 use App\Models\User;
 
@@ -22,10 +24,11 @@ final class AccountStatement
         $charges = $user->charges()->with(['payments.recordedBy:id,first_name,last_name', 'waivedBy:id,first_name,last_name'])->get();
         $live = $charges->reject(fn (Charge $charge) => $charge->isCancelled());
         $owed = (int) $live->sum(fn (Charge $charge) => $charge->balance());
-        // A subscription added ahead of its due date is owed, but not yet due.
-        $later = fn (Charge $charge) => $charge->due_on?->isFuture() === true;
-        $dueNow = (int) $live->reject($later)->sum(fn (Charge $charge) => $charge->balance());
-        $next = $live->filter(fn (Charge $charge) => $later($charge) && $charge->balance() > 0)->sortBy('due_on')->first();
+        // A subscription added ahead of its due date is owed, but not yet due;
+        // one paid in parts is due only part by part.
+        $dueNow = (int) $live->sum(fn (Charge $charge) => $charge->dueNowAmount());
+        $next = $live->map(fn (Charge $charge) => ($part = $charge->upcomingInstalment()) ? [$charge, $part] : null)
+            ->filter()->sortBy(fn (array $pair) => $pair[1]['due_on']->toDateString())->first();
 
         return [
             'totals' => [
@@ -34,7 +37,11 @@ final class AccountStatement
                 'waived' => $live->sum('waived_amount'),
                 'due_now' => $dueNow,
                 'due_now_usd' => $dueNow > 0 ? app(ExchangeRate::class)->dollars($dueNow) : null,
-                'coming_up' => $next ? ['amount' => $next->balance(), 'on' => $next->due_on->format('j M Y'), 'label' => $next->label()] : null,
+                'coming_up' => $next ? [
+                    'amount' => $next[1]['left'],
+                    'on' => $next[1]['due_on']->format('j M Y'),
+                    'label' => $next[0]->label().($next[1]['of'] > 1 ? ", part {$next[1]['part']} of {$next[1]['of']}" : ''),
+                ] : null,
             ],
             'charges' => $charges->reverse()->values()->map(fn (Charge $charge) => [
                 'id' => $charge->id,
@@ -47,7 +54,9 @@ final class AccountStatement
                 'added_on' => $charge->created_at->format('j M Y'),
                 'added_on_iso' => $charge->created_at->toDateString(),
                 'due_on' => $charge->due_on?->format('j M Y'),
-                'due_now' => ! $later($charge),
+                'due_now' => $charge->due_on === null || ! $charge->currentDueOn()?->isFuture(),
+                'due_now_amount' => $charge->dueNowAmount(),
+                'plan' => $charge->kind === ChargeKind::Subscription && $charge->due_on !== null ? self::plan($charge) : null,
                 'waiver' => $charge->waiver_type ? [
                     'type' => $charge->waiver_type->value,
                     'value' => $charge->waiver_value,
@@ -93,6 +102,41 @@ final class AccountStatement
                         'when' => $event->created_at->format('j M Y, g:i a'),
                     ])
                 : [],
+        ];
+    }
+
+    /**
+     * A subscription's plan for the page: the parts with where each stands.
+     *
+     * @return array{parts: int, label: string, instalments: list<array<string, mixed>>, current: array<string, mixed>|null}
+     */
+    private static function plan(Charge $charge): array
+    {
+        $paid = $charge->paidAmount();
+        $current = $charge->currentInstalment();
+
+        return [
+            'parts' => $charge->parts,
+            'label' => DuesPlan::label($charge->parts),
+            'instalments' => $charge->parts > 1 && ! $charge->isCancelled() ? array_map(fn (array $part) => [
+                'part' => $part['part'],
+                'on' => $part['due_on']?->format('j M Y'),
+                'amount' => $part['amount'],
+                'status' => match (true) {
+                    $part['through'] <= $paid => 'Paid',
+                    $part['due_on']?->max($charge->created_at->startOfDay())->addDays(Membership::GRACE_DAYS)->lt(today()) === true => 'Late',
+                    $paid > $part['through'] - $part['amount'] => 'Part paid',
+                    $part['due_on']?->isFuture() === true => 'Not due yet',
+                    default => 'Due',
+                },
+            ], $charge->instalments()) : [],
+            'current' => $current ? [
+                'part' => $current['part'],
+                'of' => $current['of'],
+                'left' => $current['left'],
+                'on' => $current['due_on']?->format('j M Y'),
+                'pay_by' => $charge->graceEndsOn()?->format('j M Y'),
+            ] : null,
         ];
     }
 }

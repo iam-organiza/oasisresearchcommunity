@@ -207,8 +207,6 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::post('exam/attempts/{attempt}/finish', [ExamController::class, 'finish'])->name('exam.finish');
 });
 
-// Fees and payments sit beside My membership rather than under it, so the
-// sidebar marks only one of them as the current page.
 // The member directory (phase 2): signed-in current members only.
 Route::middleware(['auth', 'verified', 'current.member'])->prefix('members')->name('members.')->group(function () {
     Route::get('/', [DirectoryController::class, 'index'])->name('index');
@@ -216,10 +214,13 @@ Route::middleware(['auth', 'verified', 'current.member'])->prefix('members')->na
     Route::get('{ref}/cv', [DirectoryController::class, 'cv'])->where('ref', '[A-Za-z0-9-]{8,64}')->middleware('throttle:30,1')->name('cv');
 });
 
+// Fees and payments sit beside My membership rather than under it, so the
+// sidebar marks only one of them as the current page.
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('payments', [AccountController::class, 'show'])->name('membership.account');
     Route::post('payments/charges/{charge}', [OnlinePaymentController::class, 'start'])->middleware('throttle:10,1')->name('membership.payments.start');
     Route::get('payments/return', [OnlinePaymentController::class, 'return'])->name('membership.payments.return');
+    Route::post('payments/plan', [AccountController::class, 'plan'])->middleware('throttle:10,1')->name('membership.payments.plan');
     Route::get('receipts/{payment}', [ReceiptController::class, 'show'])->name('receipts.show');
 });
 

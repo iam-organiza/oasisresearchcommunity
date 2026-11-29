@@ -36,6 +36,7 @@ class AccountEvent extends Model
         'upgrade_applied' => 'Moved up a grade',
         'lapsed' => 'Membership lapsed: subscription unpaid 30 days after it was due',
         'reinstated' => 'Membership active again: overdue subscription paid',
+        'plan_changed' => 'Changed how the subscription is paid',
     ];
 
     /**

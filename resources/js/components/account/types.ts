@@ -25,6 +25,26 @@ export type StatementCharge = {
     due_on: string | null;
     /** False for a charge added ahead of its due date, such as next year's subscription. */
     due_now: boolean;
+    /** What has fallen due and is unpaid; for a subscription in parts, only the parts whose dates have come. */
+    due_now_amount: number;
+    /** How a subscription is paid (phase 2): all at once, or in parts. */
+    plan: {
+        parts: number;
+        label: string;
+        instalments: {
+            part: number;
+            on: string | null;
+            amount: number;
+            status: 'Paid' | 'Part paid' | 'Not due yet' | 'Due' | 'Late';
+        }[];
+        current: {
+            part: number;
+            of: number;
+            left: number;
+            on: string | null;
+            pay_by: string | null;
+        } | null;
+    } | null;
     waiver: {
         type: string;
         value: number | null;

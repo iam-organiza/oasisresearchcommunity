@@ -5,7 +5,12 @@ import type { FormEvent, ReactNode } from 'react';
 import type { Statement, StatementCharge } from '@/components/account/types';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
-import { dollars, Field, naira } from '@/components/membership/form-bits';
+import {
+    ChoiceTiles,
+    dollars,
+    Field,
+    naira,
+} from '@/components/membership/form-bits';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -18,7 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { account, show } from '@/routes/membership';
-import { start } from '@/routes/membership/payments';
+import { plan as savePlan, start } from '@/routes/membership/payments';
 import { Notice } from '@/components/notice';
 
 type Online = {
@@ -35,6 +40,14 @@ type Online = {
     rate: number | null;
     margin: number;
     minimum_part: number;
+};
+
+type DuesPlan = {
+    parts: string;
+    options: { value: string; label: string; part: number }[];
+    dues: number;
+    applies_from: string | null;
+    already_due: { on: string; label: string } | null;
 };
 
 type PaymentNotice = {
@@ -103,8 +116,14 @@ function PayDialog({
     onClose: () => void;
 }) {
     const inParts = charge.kind === 'subscription';
+    const part =
+        charge.plan && charge.plan.parts > 1 ? charge.plan.current : null;
+    // On a plan, start from the part that is due next (never below the smallest payment).
+    const suggested = part
+        ? Math.max(part.left, Math.min(online.minimum_part, charge.balance))
+        : charge.balance;
     const form = useForm({
-        amount: String(charge.balance),
+        amount: String(suggested),
         currency: 'NGN' as 'NGN' | 'USD',
     });
     const { data, setData, errors } = form;
@@ -133,7 +152,11 @@ function PayDialog({
                         <Field
                             id="amount"
                             label="How much to pay now, in naira"
-                            hint={`A subscription can be paid in parts, at least ${naira(Math.min(online.minimum_part, charge.balance))} at a time. ${naira(charge.balance)} is left.`}
+                            hint={
+                                part
+                                    ? `Part ${part.part} of ${part.of} is ${naira(part.left)}. You can pay more, up to the ${naira(charge.balance)} left, at least ${naira(Math.min(online.minimum_part, charge.balance))} at a time.`
+                                    : `A subscription can be paid in parts, at least ${naira(Math.min(online.minimum_part, charge.balance))} at a time. ${naira(charge.balance)} is left.`
+                            }
                             error={errors.amount}
                         >
                             <Input
@@ -351,46 +374,180 @@ function ToPayCard({
     onPay: () => void;
 }) {
     const partPaid = charge.balance < charge.amount;
+    const plan = charge.plan && charge.plan.parts > 1 ? charge.plan : null;
+    const part = plan?.current ?? null;
+    const late = plan?.instalments.some((item) => item.status === 'Late');
 
     return (
-        <li className="flex flex-col gap-4 rounded-card border border-border bg-background p-5 md:p-6 @2xl:flex-row @2xl:items-center @2xl:justify-between">
-            <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold">{charge.label}</h3>
-                    <span
-                        className={cn(
-                            'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                            charge.due_now
-                                ? 'bg-brand-crimson-strong text-white dark:bg-brand-crimson'
-                                : 'ring-1 ring-border ring-inset',
-                        )}
-                    >
-                        {charge.due_now ? 'Due now' : 'Not due yet'}
-                    </span>
+        <li className="rounded-card border border-border bg-background p-5 md:p-6">
+            <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold">{charge.label}</h3>
+                        <span
+                            className={cn(
+                                'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                                charge.due_now
+                                    ? 'bg-brand-crimson-strong text-white dark:bg-brand-crimson'
+                                    : 'ring-1 ring-border ring-inset',
+                            )}
+                        >
+                            {late
+                                ? 'Part late'
+                                : charge.due_now
+                                  ? 'Due now'
+                                  : 'Not due yet'}
+                        </span>
+                    </div>
+                    {part ? (
+                        <>
+                            <p className="mt-2">
+                                <span className="text-heading03 font-bold">
+                                    {naira(part.left)}
+                                </span>{' '}
+                                <span className="text-sm text-muted-foreground">
+                                    part {part.part} of {part.of},{' '}
+                                    {charge.due_now
+                                        ? `pay by ${part.pay_by}`
+                                        : `due ${part.on}`}
+                                </span>
+                            </p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {plan?.label}. {naira(charge.balance)} left of{' '}
+                                {naira(charge.amount)} in all.
+                            </p>
+                        </>
+                    ) : (
+                        <p className="mt-2">
+                            <span className="text-heading03 font-bold">
+                                {naira(charge.balance)}
+                            </span>{' '}
+                            <span className="text-sm text-muted-foreground">
+                                {partPaid
+                                    ? `left of ${naira(charge.amount)}`
+                                    : 'to pay'}
+                            </span>
+                        </p>
+                    )}
+                    {charge.waiver && (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            {charge.waiver.description}
+                        </p>
+                    )}
                 </div>
-                <p className="mt-2">
-                    <span className="text-heading03 font-bold">
-                        {naira(charge.balance)}
-                    </span>{' '}
-                    <span className="text-sm text-muted-foreground">
-                        {partPaid
-                            ? `left of ${naira(charge.amount)}`
-                            : 'to pay'}
-                    </span>
-                </p>
-                {charge.waiver && (
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        {charge.waiver.description}
-                    </p>
+                {canPayOnline && (
+                    <Button size="lg" onClick={onPay} className="shrink-0">
+                        Pay online
+                        <span className="sr-only"> for {charge.label}</span>
+                    </Button>
                 )}
             </div>
-            {canPayOnline && (
-                <Button size="lg" onClick={onPay} className="shrink-0">
-                    Pay online
-                    <span className="sr-only"> for {charge.label}</span>
-                </Button>
-            )}
+            {plan && <PartList plan={plan} />}
         </li>
+    );
+}
+
+/** The parts of a subscription on a plan, folded away when there are many. */
+function PartList({ plan }: { plan: NonNullable<StatementCharge['plan']> }) {
+    return (
+        <details className="mt-4 border-t border-border pt-3">
+            <summary className="cursor-pointer text-sm font-semibold underline decoration-border underline-offset-4 hover:decoration-current">
+                See all {plan.parts} parts and their dates
+            </summary>
+            <ol className="mt-3 grid gap-x-6 text-sm @lg:grid-cols-2">
+                {plan.instalments.map((item) => (
+                    <li
+                        key={item.part}
+                        className="flex items-baseline justify-between gap-3 border-b border-border py-2"
+                    >
+                        <span>
+                            <span className="font-semibold">
+                                Part {item.part}
+                            </span>{' '}
+                            <span className="text-muted-foreground">
+                                {item.on}
+                            </span>
+                        </span>
+                        <span className="flex items-baseline gap-2">
+                            <span>{naira(item.amount)}</span>
+                            <span
+                                className={cn(
+                                    'text-xs font-semibold',
+                                    item.status === 'Paid' &&
+                                        'text-muted-foreground',
+                                    item.status === 'Late' &&
+                                        'text-destructive-foreground',
+                                )}
+                            >
+                                {item.status}
+                            </span>
+                        </span>
+                    </li>
+                ))}
+            </ol>
+        </details>
+    );
+}
+
+/** How the member pays their yearly subscription: all at once or in set parts. */
+function DuesPlanSection({ plan }: { plan: DuesPlan }) {
+    const form = useForm({ parts: plan.parts });
+    const { data, setData, errors, processing } = form;
+    const changed = data.parts !== plan.parts;
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(savePlan.url(), { preserveScroll: true });
+    };
+
+    return (
+        <section
+            aria-labelledby="dues-plan"
+            className="rounded-card border border-border bg-background p-5 md:p-6"
+        >
+            <h2 id="dues-plan" className="text-heading03 font-semibold">
+                How you pay your subscription
+            </h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                Your yearly subscription is {naira(plan.dues)}. Pay it all at
+                once, or in equal parts on set dates from its due date. Each
+                part gets a reminder a week before. Your membership lapses only
+                if a part is still unpaid 30 days after its date.
+            </p>
+            <form onSubmit={submit} noValidate className="mt-5 grid gap-4">
+                <ChoiceTiles
+                    name="parts"
+                    legend="Pay each year"
+                    options={plan.options}
+                    value={data.parts}
+                    onChange={(value) => setData('parts', value)}
+                    error={errors.parts}
+                    columns="two"
+                    describe={(option) => {
+                        const choice = plan.options.find(
+                            (item) => item.value === option.value,
+                        );
+
+                        return choice && choice.value !== '1'
+                            ? `${naira(choice.part)} a part`
+                            : `${naira(plan.dues)} on the due date`;
+                    }}
+                />
+                <p className="text-sm text-muted-foreground">
+                    {plan.applies_from
+                        ? `A change applies to your subscription due ${plan.applies_from} and every year after.`
+                        : 'A change applies from your next subscription.'}
+                    {plan.already_due &&
+                        ` Your subscription due ${plan.already_due.on} is already due, so it stays ${plan.already_due.label.toLowerCase()}.`}{' '}
+                    You can always pay more than a part, or pay early.
+                </p>
+                <div>
+                    <Button type="submit" disabled={processing || !changed}>
+                        Save how I pay
+                    </Button>
+                </div>
+            </form>
+        </section>
     );
 }
 
@@ -422,7 +579,7 @@ function HowToPay({
         },
         {
             title: 'Paying in parts',
-            body: 'Exam and induction fees are paid in one go; a yearly subscription can be paid in parts.',
+            body: 'Exam and induction fees are paid in one go. A yearly subscription can be paid in parts whenever you like, or on a plan of 2, 4 or 10 set parts.',
         },
     ];
 
@@ -468,9 +625,11 @@ export default function MembershipAccount({
     notice,
     online,
     waiting,
+    plan,
 }: {
     statement: Statement;
     member: { number: string | null; active: boolean; status: string } | null;
+    plan: DuesPlan | null;
     notice: PaymentNotice | null;
     online: Online | null;
     waiting: Waiting[];
@@ -614,6 +773,8 @@ export default function MembershipAccount({
                                 </p>
                             )}
                         </section>
+
+                        {plan && <DuesPlanSection plan={plan} />}
 
                         {history.length > 0 && (
                             <section aria-labelledby="receipts">
