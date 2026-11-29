@@ -3,6 +3,7 @@ import {
     Award,
     BookOpen,
     Check,
+    CircleArrowUp,
     Copy,
     ExternalLink,
     IdCard,
@@ -38,6 +39,7 @@ import {
     exam,
     induction as inductionRoute,
     show,
+    upgrade,
 } from '@/routes/membership';
 import { payAgain } from '@/routes/membership/exam';
 import { edit, start } from '@/routes/membership/apply';
@@ -663,6 +665,26 @@ function MemberBenefits({ membership }: { membership: MembershipCard }) {
                         a current member today.
                     </p>
                 </Benefit>
+                {/* Fellow is the highest grade. */}
+                {!lapsed && membership.grade !== 'Fellow' && (
+                    <Benefit
+                        icon={<CircleArrowUp />}
+                        title="Move up a grade"
+                        action={
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={upgrade()}>
+                                    See the grades above yours
+                                </Link>
+                            </Button>
+                        }
+                    >
+                        <p>
+                            Earned a degree or published since you joined? Ask
+                            the Registrar to move you up. You pay the upgrade
+                            fee only if they approve.
+                        </p>
+                    </Benefit>
+                )}
                 <Benefit
                     icon={<Library />}
                     title="The Knowledge Base"

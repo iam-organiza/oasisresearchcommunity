@@ -12,7 +12,7 @@ use Illuminate\Notifications\Notification;
  */
 class UpgradeOffered extends Notification
 {
-    public function __construct(public Charge $charge, public string $rule) {}
+    public function __construct(public Charge $charge, public string $rule, public bool $requested = false) {}
 
     /**
      * @return list<string>
@@ -30,7 +30,9 @@ class UpgradeOffered extends Notification
         return (new MailMessage)
             ->subject("You can move up to {$grade}")
             ->greeting("Hello {$notifiable->first_name},")
-            ->line("The Registrar has offered to move you up to {$grade}.")
+            ->line($this->requested
+                ? "The Registrar has approved your request: you can move up to {$grade}."
+                : "The Registrar has offered to move you up to {$grade}.")
             ->action('Pay the upgrade fee', route('membership.account'))
             ->markdown('notifications::email', [
                 'facts' => array_filter([

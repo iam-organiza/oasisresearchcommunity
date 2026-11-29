@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    CircleArrowUp,
     CircleUserRound,
     BookOpen,
     Banknote,
@@ -46,6 +47,7 @@ import { index as inductionPacks } from '@/routes/admin/packs';
 import { index as comments } from '@/routes/admin/comments';
 import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
+import { index as upgradeRequests } from '@/routes/admin/upgrade-requests';
 import { index as memberDirectory } from '@/routes/members';
 import { index as posts } from '@/routes/admin/posts';
 import {
@@ -162,6 +164,11 @@ const membershipNavItems: NavItem[] = [
         icon: BookUser,
     },
     {
+        title: 'Upgrade requests',
+        href: upgradeRequests(),
+        icon: CircleArrowUp,
+    },
+    {
         title: 'Induction packs',
         href: inductionPacks(),
         icon: Package,
@@ -211,16 +218,24 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth, pendingComments } = usePage<{
+    const { auth, pendingComments, pendingUpgrades } = usePage<{
         auth: Auth;
         pendingComments: number | null;
+        pendingUpgrades: number | null;
     }>().props;
     // Each role sees only its own areas, staff work first and their own account last;
     // labels appear once there is more than one group.
     const membersOnly = (items: NavItem[]) =>
         auth.can.manageMembers ? items : [];
     const groups = [
-        { label: 'Membership', items: membersOnly(membershipNavItems) },
+        {
+            label: 'Membership',
+            items: membersOnly(membershipNavItems).map((item) =>
+                item.title === 'Upgrade requests'
+                    ? { ...item, badge: pendingUpgrades ?? 0 }
+                    : item,
+            ),
+        },
         { label: 'Exam', items: membersOnly(examNavItems) },
         { label: 'Money', items: membersOnly(moneyNavItems) },
         {

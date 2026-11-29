@@ -73,9 +73,10 @@ final class Upgrades
     }
 
     /**
-     * Offers an upgrade: adds the charge and emails the member.
+     * Offers an upgrade: adds the charge and emails the member. `$requested`
+     * when it answers the member's own request (phase 2, P2-4).
      */
-    public static function offer(Membership $membership, Grade $target, bool $promotion, ?User $actor): Charge
+    public static function offer(Membership $membership, Grade $target, bool $promotion, ?User $actor, bool $requested = false): Charge
     {
         if (! in_array($target, self::higherGrades($membership), true)) {
             throw ValidationException::withMessages(['grade' => 'Choose a grade above their current one.']);
@@ -100,7 +101,7 @@ final class Upgrades
             return $charge;
         });
 
-        MembershipMail::send($membership->user, new UpgradeOffered($charge, $quote['rule']));
+        MembershipMail::send($membership->user, new UpgradeOffered($charge, $quote['rule'], $requested));
 
         return $charge;
     }
