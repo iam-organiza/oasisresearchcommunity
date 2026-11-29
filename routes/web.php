@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\MemberRegisterController;
 use App\Http\Controllers\Admin\PostController;
 use App\Http\Controllers\Admin\RegistrarController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\UpgradeRequestController as AdminUpgradeRequestController;
 use App\Http\Controllers\Admin\Website\HistoryController as WebsiteHistoryController;
 use App\Http\Controllers\Admin\Website\SectionController as WebsiteSectionController;
 use App\Http\Controllers\Membership\ApplicationController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\Membership\MembershipController;
 use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
+use App\Http\Controllers\Membership\UpgradeRequestController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
 use App\Http\Controllers\Site\LegalPageController;
@@ -126,6 +128,10 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
 
         Route::get('chapters', ChapterController::class)->name('chapters.index');
 
+        Route::get('upgrade-requests', [AdminUpgradeRequestController::class, 'index'])->name('upgrade-requests.index');
+        Route::get('upgrade-requests/{upgradeRequest}', [AdminUpgradeRequestController::class, 'show'])->name('upgrade-requests.show');
+        Route::post('upgrade-requests/{upgradeRequest}/decision', [AdminUpgradeRequestController::class, 'decide'])->name('upgrade-requests.decide');
+
         Route::get('induction-packs', [InductionPackController::class, 'index'])->name('packs.index');
         Route::patch('induction-packs/{membership}', [InductionPackController::class, 'update'])->name('packs.update');
 
@@ -174,6 +180,10 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::post('profile/cv', [ResearchProfileCvController::class, 'store'])->middleware('throttle:10,1')->name('profile.cv.store');
     Route::post('profile/cv/from-application', [ResearchProfileCvController::class, 'copyFromApplication'])->middleware('throttle:10,1')->name('profile.cv.copy');
     Route::delete('profile/cv', [ResearchProfileCvController::class, 'destroy'])->name('profile.cv.destroy');
+    Route::get('upgrade', [UpgradeRequestController::class, 'show'])->name('upgrade');
+    Route::post('upgrade', [UpgradeRequestController::class, 'store'])->middleware('throttle:10,1')->name('upgrade.store');
+    Route::delete('upgrade/{upgradeRequest}', [UpgradeRequestController::class, 'destroy'])->name('upgrade.destroy');
+    Route::get('upgrade/documents/{document}', [UpgradeRequestController::class, 'document'])->name('upgrade.documents.show');
     Route::post('apply', [ApplicationController::class, 'start'])->name('apply.start');
     Route::post('apply/submit', [ApplicationController::class, 'submit'])->name('apply.submit');
     Route::post('accept', [ApplicationController::class, 'accept'])->name('accept');

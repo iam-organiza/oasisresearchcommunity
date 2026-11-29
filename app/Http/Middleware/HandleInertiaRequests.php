@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Enums\CommentStatus;
 use App\Models\PostComment;
+use App\Models\UpgradeRequest;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -54,6 +55,10 @@ class HandleInertiaRequests extends Middleware
                 // Active and not lapsed: the member directory is theirs.
                 'isCurrentMember' => (bool) $request->user()?->membership()->whereNotNull('activated_at')->whereNull('lapsed_at')->exists(),
             ],
+            // Upgrade requests waiting for the Registrar, for the count beside "Upgrade requests".
+            'pendingUpgrades' => fn () => $request->user()?->role->canManageMembers()
+                ? UpgradeRequest::query()->where('status', 'pending')->count()
+                : null,
             // Comments waiting for a decision, for the count beside "Comments" in the sidebar.
             'pendingComments' => fn () => $request->user()?->role->canManageContent()
                 ? PostComment::query()->where('status', CommentStatus::Pending)->count()
