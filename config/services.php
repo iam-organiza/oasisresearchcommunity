@@ -62,6 +62,9 @@ return [
 
     'journals' => [
         'secret' => env('OASIS_JOURNALS_SECRET'),
+        // Where members go to publish; current members get half off the publication fee there (phase 1, D1–D6).
+        'url' => env('OASIS_JOURNALS_URL', 'https://www.oasisjournals.org'),
+        'member_discount' => 50,
     ],
 
     'paystack' => [

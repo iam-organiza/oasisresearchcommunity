@@ -19,7 +19,8 @@ use Inertia\Response;
 
 /**
  * "My membership": where a member starts an application, sees how it is
- * going, and later their grade and number.
+ * going, and, once admitted, their member home: what to do next, what
+ * their membership gives them, and their grade and number.
  */
 class MembershipController extends Controller
 {
@@ -44,6 +45,26 @@ class MembershipController extends Controller
                 'joined_on' => $membership->joined_on->format('j F Y'),
                 'active' => $membership->isActive(),
                 'status' => $membership->statusLabel(),
+                // Member home (phase 2): which of the three places they are in.
+                'standing' => match (true) {
+                    $membership->activated_at === null => 'awaiting',
+                    $membership->lapsed_at !== null => 'lapsed',
+                    default => 'current',
+                },
+                // The oldest subscription that has fallen due and is still unpaid, with the last day of its grace.
+                'due_now' => ($due = $charges
+                    ->filter(fn (Charge $charge) => $charge->kind === ChargeKind::Subscription && $charge->due_on !== null && ! $charge->due_on->isFuture() && $charge->balance() > 0)
+                    ->sortBy('due_on')->first()) ? [
+                        'amount' => $due->balance(),
+                        'year' => $due->year,
+                        'grace_ends' => $due->graceEndsOn()?->format('j F Y'),
+                        'grace_over' => $due->graceEndsOn()?->lt(today()) === true,
+                    ] : null,
+                'verify_url' => $membership->number ? $membership->verifyUrl() : null,
+                'journals' => [
+                    'url' => config('services.journals.url'),
+                    'discount' => (int) config('services.journals.member_discount'),
+                ],
                 // Only what is due now; a subscription that falls due later is shown as upcoming.
                 'owed' => (int) $charges->reject(fn (Charge $charge) => $charge->due_on?->isFuture() === true)->sum(fn (Charge $charge) => $charge->balance()),
                 'next_due' => ($next = $charges->filter(fn (Charge $charge) => $charge->due_on?->isFuture() === true && $charge->balance() > 0)->sortBy('due_on')->first()) ? [
