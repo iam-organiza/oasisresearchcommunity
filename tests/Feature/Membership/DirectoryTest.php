@@ -91,7 +91,7 @@ class DirectoryTest extends TestCase
 
     public function test_search_finds_names_and_only_the_details_members_show(): void
     {
-        $this->member('Ada', 'Obi', ['show_details' => true, 'institution' => 'Federal University Lafia', 'areas' => ['Soil science', 'Agronomy']]);
+        $this->member('Ada', 'Obi', ['show_details' => true, 'institution' => 'Federal University Lafia', 'areas' => ['Soil science', 'Agronomy', 'Yorùbá farming terms']]);
         $this->member('Bala', 'Musa', ['show_details' => false, 'institution' => 'Federal University Lafia', 'areas' => ['Soil science']]);
         $this->actingAs($this->viewer());
 
@@ -101,6 +101,7 @@ class DirectoryTest extends TestCase
         $this->assertSame(['Bala Musa'], $names('Musa'));
         $this->assertSame(['Ada Obi'], $names('soil'));
         $this->assertSame(['Ada Obi'], $names('AGRONOMY'));
+        $this->assertSame(['Ada Obi'], $names('yorùbá'));
         $this->assertSame(['Ada Obi'], $names('Lafia'));
         $this->assertSame([], $names('100%'));
     }
