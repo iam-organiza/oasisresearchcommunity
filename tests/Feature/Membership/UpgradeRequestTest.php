@@ -161,7 +161,8 @@ class UpgradeRequestTest extends TestCase
 
         // While the upgrade is unpaid they cannot ask again. (Adding a charge re-reads the induction fee,
         // which this test leaves out, so the active date goes back first.)
-        $member->forceFill(['activated_at' => now()])->save();
+        // Reload first: restoring the same second would not count as a change and would not be saved.
+        $member->refresh()->forceFill(['activated_at' => now()])->save();
         $this->actingAs($member->user)->get(route('membership.upgrade'))
             ->assertInertia(fn (Assert $page) => $page->where('blocked', 'An upgrade is already waiting to be paid on your fees and payments page.'));
     }
