@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    CircleUserRound,
     BookOpen,
     Banknote,
     BookUser,
@@ -46,7 +47,11 @@ import { index as comments } from '@/routes/admin/comments';
 import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
 import { index as posts } from '@/routes/admin/posts';
-import { account, show as membership } from '@/routes/membership';
+import {
+    account,
+    profile as researchProfile,
+    show as membership,
+} from '@/routes/membership';
 import { index as staff } from '@/routes/admin/staff';
 import {
     edit as websiteSection,
@@ -118,6 +123,15 @@ const accountNavItems: NavItem[] = [
         title: 'Fees and payments',
         href: account(),
         icon: ReceiptText,
+    },
+];
+
+// For people on the register only (phase 2).
+const memberNavItems: NavItem[] = [
+    {
+        title: 'Research profile',
+        href: researchProfile(),
+        icon: CircleUserRound,
     },
 ];
 
@@ -218,7 +232,14 @@ export function AppSidebar() {
             ],
         },
         { label: 'Admin', items: auth.can.manageStaff ? adminNavItems : [] },
-        { label: 'My account', items: accountNavItems },
+        {
+            label: 'My account',
+            items: [
+                accountNavItems[0],
+                ...(auth.isMember ? memberNavItems : []),
+                ...accountNavItems.slice(1),
+            ],
+        },
     ].filter((group) => group.items.length > 0);
 
     return (

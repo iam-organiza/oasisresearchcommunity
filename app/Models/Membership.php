@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Membership\Grade;
+use App\Membership\ResearchProfiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -45,6 +46,11 @@ class Membership extends Model
         // Every membership gets its check code when it is made, whichever way it is made.
         static::creating(function (Membership $membership): void {
             $membership->verify_code ??= Str::lower(Str::random(32));
+        });
+
+        // A new member's research profile starts from the application they were admitted on (phase 2).
+        static::created(function (Membership $membership): void {
+            ResearchProfiles::seed($membership->user()->firstOrFail(), $membership);
         });
     }
 

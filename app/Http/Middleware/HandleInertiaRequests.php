@@ -49,6 +49,8 @@ class HandleInertiaRequests extends Middleware
                     'manageMembers' => (bool) $request->user()?->role->canManageMembers(),
                     'manageStaff' => (bool) $request->user()?->role->canManageStaff(),
                 ],
+                // On the register (any standing), for the member-only links in the sidebar.
+                'isMember' => (bool) $request->user()?->membership()->exists(),
             ],
             // Comments waiting for a decision, for the count beside "Comments" in the sidebar.
             'pendingComments' => fn () => $request->user()?->role->canManageContent()

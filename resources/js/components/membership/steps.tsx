@@ -32,11 +32,11 @@ import {
     naira,
     selectClass,
 } from './form-bits';
+import { PublicationsEditor } from './publications-editor';
 import type {
     ApplicationData,
     DocumentItem,
     Options,
-    Publication,
     StepItem,
     StepKey,
 } from './types';
@@ -123,7 +123,7 @@ function useStepForm<T extends FormDataType<T>>(step: StepKey, initial: T) {
  * running after it. As a fieldset its heading is the legend, for a group of
  * choices that belong together.
  */
-function StepGroup({
+export function StepGroup({
     title,
     description,
     as = 'section',
@@ -373,13 +373,6 @@ export function GradeStep({ application, options, previous }: StepProps) {
     );
 }
 
-const emptyPublication: Publication = {
-    title: '',
-    venue: '',
-    year: '',
-    link: '',
-};
-
 export function ExperienceStep({ application, options, previous }: StepProps) {
     const { form, onSubmit, saveForLater } = useStepForm('experience', {
         highest_qualification: application.highest_qualification,
@@ -400,18 +393,6 @@ export function ExperienceStep({ application, options, previous }: StepProps) {
     const availableAreas = options.areas.filter(
         (area) => application.grade !== 'student' || !area.advanced,
     );
-
-    const setPublication = (
-        index: number,
-        key: keyof Publication,
-        value: string,
-    ) =>
-        setData(
-            'publications',
-            data.publications.map((item, i) =>
-                i === index ? { ...item, [key]: value } : item,
-            ),
-        );
 
     return (
         <form onSubmit={onSubmit} noValidate>
@@ -561,124 +542,12 @@ export function ExperienceStep({ application, options, previous }: StepProps) {
                     title="Publications"
                     description="Journal articles, books, ebooks and book chapters. Some grades need a number of publications; list them all."
                 >
-                    {data.publications.map((publication, index) => (
-                        <div
-                            key={index}
-                            className="grid gap-4 rounded-control border border-border p-4 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_6rem]"
-                        >
-                            <Field
-                                id={`pub-title-${index}`}
-                                label="Title"
-                                error={errorFor(`publications.${index}.title`)}
-                            >
-                                <Input
-                                    id={`pub-title-${index}`}
-                                    value={publication.title}
-                                    onChange={(e) =>
-                                        setPublication(
-                                            index,
-                                            'title',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
-                            <Field
-                                id={`pub-venue-${index}`}
-                                label="Journal, publisher or book"
-                                error={errorFor(`publications.${index}.venue`)}
-                            >
-                                <Input
-                                    id={`pub-venue-${index}`}
-                                    value={publication.venue}
-                                    onChange={(e) =>
-                                        setPublication(
-                                            index,
-                                            'venue',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
-                            <Field
-                                id={`pub-year-${index}`}
-                                label="Year"
-                                error={errorFor(`publications.${index}.year`)}
-                            >
-                                <Input
-                                    id={`pub-year-${index}`}
-                                    inputMode="numeric"
-                                    value={publication.year}
-                                    onChange={(e) =>
-                                        setPublication(
-                                            index,
-                                            'year',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
-                            <div className="flex items-end gap-3 @2xl:col-span-3">
-                                <div className="min-w-0 flex-1">
-                                    <Field
-                                        id={`pub-link-${index}`}
-                                        label="Link or DOI address"
-                                        error={errorFor(
-                                            `publications.${index}.link`,
-                                        )}
-                                        optional
-                                    >
-                                        <Input
-                                            id={`pub-link-${index}`}
-                                            type="url"
-                                            placeholder="https://"
-                                            value={publication.link}
-                                            onChange={(e) =>
-                                                setPublication(
-                                                    index,
-                                                    'link',
-                                                    e.target.value,
-                                                )
-                                            }
-                                        />
-                                    </Field>
-                                </div>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                    onClick={() =>
-                                        setData(
-                                            'publications',
-                                            data.publications.filter(
-                                                (_, i) => i !== index,
-                                            ),
-                                        )
-                                    }
-                                >
-                                    <Trash2 />
-                                    Remove
-                                </Button>
-                            </div>
-                        </div>
-                    ))}
-                    {data.publications.length < options.maxPublications && (
-                        <div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() =>
-                                    setData('publications', [
-                                        ...data.publications,
-                                        { ...emptyPublication },
-                                    ])
-                                }
-                            >
-                                <Plus />
-                                Add a publication
-                            </Button>
-                        </div>
-                    )}
+                    <PublicationsEditor
+                        publications={data.publications}
+                        onChange={(list) => setData('publications', list)}
+                        errorFor={errorFor}
+                        max={options.maxPublications}
+                    />
                 </StepGroup>
 
                 {/* The research areas they claim experience in; the exam will draw its questions from these. */}
