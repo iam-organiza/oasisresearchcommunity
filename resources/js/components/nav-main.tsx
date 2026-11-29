@@ -11,7 +11,7 @@ import {
     SidebarSeparator,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import { cn } from '@/lib/utils';
+import { cn, toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
 /** The current link gets a crimson bar on its left edge, like a ribbon marking a page. */
@@ -62,6 +62,10 @@ export function NavMain({
     const { isCurrentOrParentUrl } = useCurrentUrl();
     const listId = useId();
     const holdsCurrent = items.some((item) => isCurrentOrParentUrl(item.href));
+    // The closest match only: on /membership/profile, "Research profile", not also "My membership".
+    const current = items
+        .filter((item) => isCurrentOrParentUrl(item.href))
+        .sort((a, b) => toUrl(b.href).length - toUrl(a.href).length)[0];
     const [folded, setFolded] = useState(
         () => Boolean(label) && !holdsCurrent && readFolded(label ?? ''),
     );
@@ -126,7 +130,7 @@ export function NavMain({
                         )}
                         <SidebarMenuButton
                             asChild
-                            isActive={isCurrentOrParentUrl(item.href)}
+                            isActive={item === current}
                             tooltip={{
                                 children: item.badge
                                     ? `${item.title} (${item.badge} waiting)`

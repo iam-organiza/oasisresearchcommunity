@@ -115,6 +115,22 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * @return HasOne<ResearchProfile, $this>
+     */
+    public function researchProfile(): HasOne
+    {
+        return $this->hasOne(ResearchProfile::class);
+    }
+
+    /**
+     * @return HasMany<MemberPublication, $this>
+     */
+    public function publications(): HasMany
+    {
+        return $this->hasMany(MemberPublication::class)->orderBy('position');
+    }
+
+    /**
      * Fees on the person's account, oldest first.
      *
      * @return HasMany<Charge, $this>

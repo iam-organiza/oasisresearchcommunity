@@ -26,6 +26,7 @@ use App\Http\Controllers\Membership\ExamController;
 use App\Http\Controllers\Membership\InductionController;
 use App\Http\Controllers\Membership\MembershipController;
 use App\Http\Controllers\Membership\RefereeController;
+use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
 use App\Http\Controllers\Site\LegalPageController;
@@ -165,6 +166,8 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     // Print-ready pages (Blade, opened with plain links): the certificate and the member card.
     Route::get('certificate', [CertificateController::class, 'certificate'])->name('certificate');
     Route::get('card', [CertificateController::class, 'card'])->name('card');
+    Route::get('profile', [ResearchProfileController::class, 'edit'])->name('profile');
+    Route::put('profile', [ResearchProfileController::class, 'update'])->middleware('throttle:30,1')->name('profile.update');
     Route::post('apply', [ApplicationController::class, 'start'])->name('apply.start');
     Route::post('apply/submit', [ApplicationController::class, 'submit'])->name('apply.submit');
     Route::post('accept', [ApplicationController::class, 'accept'])->name('accept');

@@ -21,4 +21,6 @@ export type Auth = {
         manageMembers: boolean;
         manageStaff: boolean;
     };
+    /** On the member register, whatever their standing. */
+    isMember: boolean;
 };
