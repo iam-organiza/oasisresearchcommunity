@@ -50,6 +50,8 @@ type Application = {
         passed: boolean | null;
         date: string | null;
         areas: string;
+        away_count: number;
+        away: string;
     }[];
     institution: string;
     years_experience: number | null;
@@ -1046,6 +1048,17 @@ export default function ApplicationShow({
                                                     </span>
                                                     <span className="block text-muted-foreground">
                                                         {attempt.areas}
+                                                    </span>
+                                                    <span
+                                                        className={cn(
+                                                            'mt-1 block',
+                                                            attempt.away_count >
+                                                                0
+                                                                ? 'font-semibold text-brand-crimson-strong dark:text-brand-crimson'
+                                                                : 'text-muted-foreground',
+                                                        )}
+                                                    >
+                                                        {attempt.away}
                                                     </span>
                                                 </Row>
                                             ),

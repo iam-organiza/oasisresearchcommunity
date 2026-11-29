@@ -18,6 +18,7 @@ use App\Models\Region;
 use App\Notifications\Membership\ApplicationDeclined;
 use App\Notifications\Membership\ExemptionRefused;
 use App\Notifications\Membership\MoreInformationNeeded;
+use Carbon\CarbonInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -145,6 +146,15 @@ class ApplicationReviewController extends Controller
                         'passed' => $attempt->passed,
                         'date' => $attempt->finished_at?->format('j M Y, g:i a'),
                         'areas' => collect($attempt->area_scores ?? [])->map(fn (array $area) => "{$area['label']} {$area['correct']}/{$area['total']}")->implode(' · '),
+                        // Times they left the exam page and for how long in all (recorded, not blocked).
+                        'away_count' => $attempt->away_count,
+                        'away' => $attempt->away_count === 0
+                            ? 'Stayed on the exam page throughout'
+                            : sprintf('Left the exam page %s, %s away in all',
+                                $attempt->away_count === 1 ? 'once' : "{$attempt->away_count} times",
+                                $attempt->away_seconds < 60
+                                    ? ($attempt->away_seconds === 1 ? '1 second' : "{$attempt->away_seconds} seconds")
+                                    : CarbonInterval::seconds($attempt->away_seconds)->cascade()->forHumans(['parts' => 2, 'join' => ' and '])),
                     ]),
                 'institution' => collect([$application->institution, $application->department])->filter()->implode(', '),
                 'years_experience' => $application->years_experience,

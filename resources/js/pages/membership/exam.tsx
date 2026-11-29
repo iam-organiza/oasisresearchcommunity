@@ -96,6 +96,11 @@ function StartDialog({
                         are.
                     </li>
                     <li>
+                        Stay on the exam page. Leaving it for another tab or app
+                        is recorded, and the Registrar sees it beside your
+                        score.
+                    </li>
+                    <li>
                         Afterwards you see your score and how you did in each
                         area, but not the answers.
                     </li>
@@ -485,6 +490,10 @@ function ExamRules({
                     opens 24 hours after your last.
                 </li>
                 <li>You see your score by area, not the answers.</li>
+                <li>
+                    Leaving the exam page for another tab or app is recorded for
+                    the Registrar.
+                </li>
             </ul>
         </section>
     );

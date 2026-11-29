@@ -26,7 +26,7 @@ import {
     SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { answer, finish } from '@/routes/membership/exam';
+import { answer, away, finish } from '@/routes/membership/exam';
 
 type Question = {
     position: number;
@@ -60,6 +60,12 @@ const LAST_MINUTES = 300;
  * Questions marked to review are only a reminder for the person sitting
  * the exam, so they stay in this browser and never reach the server.
  */
+function xsrfToken(): string {
+    const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
+
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
 function useReviewMarks(attemptId: number) {
     const key = `exam-${attemptId}-review`;
     const [marked, setMarked] = useState<number[]>(() => {
@@ -235,6 +241,40 @@ export default function ExamSit({
         return () => window.clearInterval(tick);
     }, [finishNow]);
 
+    // Leaving the page (another tab or app, the window minimised) is recorded
+    // for the Registrar, not blocked; the server times it on its own clock.
+    // keepalive lets the report out as the tab is hidden.
+    const [timesAway, setTimesAway] = useState(0);
+    useEffect(() => {
+        const report = (state: 'left' | 'back') => {
+            void fetch(away.url(attempt.id), {
+                method: 'POST',
+                keepalive: true,
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-XSRF-TOKEN': xsrfToken(),
+                },
+                body: JSON.stringify({ state }),
+            }).catch(() => undefined);
+        };
+        const onChange = () => {
+            if (finished.current) {
+                return;
+            }
+            if (document.visibilityState === 'hidden') {
+                report('left');
+            } else {
+                report('back');
+                setTimesAway((times) => times + 1);
+            }
+        };
+        document.addEventListener('visibilitychange', onChange);
+
+        return () => document.removeEventListener('visibilitychange', onChange);
+    }, [attempt.id]);
+
     const question = questions[current];
     const answered = Object.keys(answers).length;
     const unanswered = questions.length - answered;
@@ -391,6 +431,16 @@ export default function ExamSit({
                             }}
                         />
                     </div>
+                    {timesAway > 0 && (
+                        <p
+                            role="status"
+                            className="border-t border-border bg-muted px-4 py-2 text-center text-sm md:px-8"
+                        >
+                            You left the exam page{' '}
+                            {timesAway === 1 ? 'once' : `${timesAway} times`}.
+                            The Registrar sees this beside your score.
+                        </p>
+                    )}
                 </header>
 
                 <div className="mx-auto grid w-full max-w-7xl items-start gap-8 px-4 py-8 md:px-8 md:py-10 @5xl:grid-cols-[minmax(0,1fr)_20rem]">

@@ -17,6 +17,7 @@ use App\Models\MembershipApplication;
 use App\Notifications\Membership\ExamResult;
 use App\Notifications\Membership\GradeOffered;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -117,6 +118,53 @@ final class Exam
     }
 
     /**
+     * The candidate left the exam page (another tab or app, or the window
+     * minimised). Counted, and timed on the server's clock until they come
+     * back; ignored once the attempt is over. Nothing is blocked: the
+     * Registrar sees it beside the score.
+     */
+    public static function leftPage(ExamAttempt $attempt): void
+    {
+        DB::transaction(function () use ($attempt): void {
+            $attempt = ExamAttempt::query()->lockForUpdate()->findOrFail($attempt->id);
+            if (! $attempt->isRunning() || $attempt->away_since !== null) {
+                return;
+            }
+            $attempt->forceFill([
+                'away_count' => $attempt->away_count + 1,
+                'away_since' => now(),
+            ])->save();
+        });
+    }
+
+    /**
+     * Back on the exam page (or the page opened again): the time away is added.
+     */
+    public static function backOnPage(ExamAttempt $attempt): void
+    {
+        DB::transaction(function () use ($attempt): void {
+            $attempt = ExamAttempt::query()->lockForUpdate()->findOrFail($attempt->id);
+            if ($attempt->isFinished()) {
+                return;
+            }
+            self::closeAway($attempt, now()->lt($attempt->ends_at) ? now() : $attempt->ends_at);
+            $attempt->save();
+        });
+    }
+
+    /**
+     * Adds the time since they left, up to $until, and clears "away".
+     */
+    private static function closeAway(ExamAttempt $attempt, CarbonInterface $until): void
+    {
+        if ($attempt->away_since === null) {
+            return;
+        }
+        $attempt->away_seconds += max(0, (int) $attempt->away_since->diffInSeconds($until, false));
+        $attempt->away_since = null;
+    }
+
+    /**
      * Marks an attempt (on finishing, or when its time runs out) and acts on
      * the result. Safe to call more than once.
      */
@@ -137,8 +185,12 @@ final class Exam
                 'total' => $items->count(),
             ])->sortBy('label')->all();
 
+            $finishedAt = now()->lt($attempt->ends_at) ? now() : $attempt->ends_at;
+            // Still away when it ended: that time counts up to the end.
+            self::closeAway($attempt, $finishedAt);
+
             $attempt->forceFill([
-                'finished_at' => now()->lt($attempt->ends_at) ? now() : $attempt->ends_at,
+                'finished_at' => $finishedAt,
                 'correct' => $correct,
                 'percent' => $percent,
                 'passed' => $percent >= Paper::PASS_PERCENT,
