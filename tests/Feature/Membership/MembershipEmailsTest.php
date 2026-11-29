@@ -6,6 +6,7 @@ use App\Enums\Membership\ApplicationStatus;
 use App\Enums\Membership\Grade;
 use App\Enums\Membership\Route;
 use App\Enums\UserRole;
+use App\Membership\MembershipMail;
 use App\Models\MembershipApplication;
 use App\Models\State;
 use App\Models\User;
@@ -25,6 +26,35 @@ use Tests\TestCase;
 class MembershipEmailsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_one_refused_address_does_not_stop_the_email_to_the_others(): void
+    {
+        // A mail server that refuses one address, as dev's did for a staff mailbox that does not exist.
+        $notification = new class extends \Illuminate\Notifications\Notification
+        {
+            /** @var list<string> */
+            public static array $sent = [];
+
+            /** @return list<string> */
+            public function via(object $notifiable): array
+            {
+                if ($notifiable->email === 'gone@oasis.test') {
+                    throw new \RuntimeException('550 No Such User Here');
+                }
+                self::$sent[] = $notifiable->email;
+
+                return [];
+            }
+        };
+        $staff = User::query()->whereKey([
+            User::factory()->create(['email' => 'gone@oasis.test'])->id,
+            User::factory()->create(['email' => 'here@oasis.test'])->id,
+        ])->orderBy('id')->get();
+
+        MembershipMail::send($staff, $notification);
+
+        $this->assertSame(['here@oasis.test'], $notification::$sent);
+    }
 
     private function userWithRole(UserRole $role): User
     {

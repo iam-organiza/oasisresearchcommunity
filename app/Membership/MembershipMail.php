@@ -19,12 +19,21 @@ use Throwable;
  */
 final class MembershipMail
 {
+    /**
+     * One person or several. Each gets their own send, so an address the
+     * mail server refuses (a staff mailbox that no longer exists, say) is
+     * logged without stopping the email to everyone after it.
+     */
     public static function send(mixed $notifiables, Notification $notification): void
     {
-        try {
-            Notifier::send($notifiables, $notification);
-        } catch (Throwable $exception) {
-            report($exception);
+        $recipients = is_iterable($notifiables) ? $notifiables : [$notifiables];
+
+        foreach ($recipients as $recipient) {
+            try {
+                Notifier::send($recipient, $notification);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
     }
 
