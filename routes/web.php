@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\Website\HistoryController as WebsiteHistoryContro
 use App\Http\Controllers\Admin\Website\SectionController as WebsiteSectionController;
 use App\Http\Controllers\Membership\ApplicationController;
 use App\Http\Controllers\Membership\ApplicationDocumentController;
+use App\Http\Controllers\Membership\CertificateController;
 use App\Http\Controllers\Membership\ExamController;
 use App\Http\Controllers\Membership\InductionController;
 use App\Http\Controllers\Membership\MembershipController;
@@ -161,6 +162,9 @@ Route::middleware('signed')->group(function () {
 // A member's own membership: their application now, their grade and number once approved.
 Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.')->group(function () {
     Route::get('/', [MembershipController::class, 'show'])->name('show');
+    // Print-ready pages (Blade, opened with plain links): the certificate and the member card.
+    Route::get('certificate', [CertificateController::class, 'certificate'])->name('certificate');
+    Route::get('card', [CertificateController::class, 'card'])->name('card');
     Route::post('apply', [ApplicationController::class, 'start'])->name('apply.start');
     Route::post('apply/submit', [ApplicationController::class, 'submit'])->name('apply.submit');
     Route::post('accept', [ApplicationController::class, 'accept'])->name('accept');

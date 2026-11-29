@@ -1,5 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Check } from 'lucide-react';
+import { Award, Check, IdCard } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import Heading from '@/components/heading';
@@ -76,6 +76,7 @@ type Region = { name: string; states: { value: string; label: string }[] };
 
 type MembershipCard = {
     number: string | null;
+    documents: { certificate: string; card: string } | null;
     grade: string;
     chapter: string | null;
     joined_on: string;
@@ -378,6 +379,23 @@ function MemberCard({ membership }: { membership: MembershipCard }) {
                     </div>
                 )}
             </dl>
+            {/* Blade pages, so plain links: an Inertia Link would open them in a pop-up. */}
+            {membership.documents && (
+                <div className="mt-5 flex flex-wrap gap-2 border-t border-brand-line pt-4 dark:border-white/10">
+                    <Button asChild variant="outline" size="sm">
+                        <a href={membership.documents.certificate}>
+                            <Award />
+                            Certificate
+                        </a>
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                        <a href={membership.documents.card}>
+                            <IdCard />
+                            Member card
+                        </a>
+                    </Button>
+                </div>
+            )}
         </section>
     );
 }
