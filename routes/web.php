@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\AccountController as AdminAccountController;
 use App\Http\Controllers\Admin\ApplicationReviewController;
 use App\Http\Controllers\Admin\ChapterController;
 use App\Http\Controllers\Admin\CommentController;
+use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\Exam\PrepMaterialController;
 use App\Http\Controllers\Admin\Exam\QuestionController;
 use App\Http\Controllers\Admin\FeaturedMemberController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
 use App\Http\Controllers\Membership\UpgradeRequestController;
+use App\Http\Controllers\Site\EventController as SiteEventController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
 use App\Http\Controllers\Site\LegalPageController;
@@ -42,6 +44,8 @@ use Inertia\Inertia;
 Route::get('/', HomeController::class)->name('home');
 
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
+Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
+Route::get('events/{slug}', [SiteEventController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('events.show');
 Route::get('posts', [KnowledgeBaseController::class, 'index'])->name('posts.index');
 Route::get('knowledge-base/{slug}', [KnowledgeBaseController::class, 'show'])->name('posts.show');
 Route::post('knowledge-base/{slug}/comments', [KnowledgeBaseController::class, 'storeComment'])
@@ -127,6 +131,10 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::post('payments/{payment}/void', [AdminAccountController::class, 'voidPayment'])->name('payments.void');
 
         Route::get('chapters', ChapterController::class)->name('chapters.index');
+
+        Route::resource('events', AdminEventController::class)->except('show');
+        Route::post('events/{event}/publish', [AdminEventController::class, 'publish'])->name('events.publish');
+        Route::post('events/{event}/cancel', [AdminEventController::class, 'cancel'])->name('events.cancel');
 
         Route::get('upgrade-requests', [AdminUpgradeRequestController::class, 'index'])->name('upgrade-requests.index');
         Route::get('upgrade-requests/{upgradeRequest}', [AdminUpgradeRequestController::class, 'show'])->name('upgrade-requests.show');

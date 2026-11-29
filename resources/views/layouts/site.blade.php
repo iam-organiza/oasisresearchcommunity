@@ -14,6 +14,7 @@
         'Membership' => route('home').'#membership',
         'Featured Members' => route('home').'#featured-members',
         'Knowledge Base' => route('knowledge-base'),
+        'Events' => route('events.index'),
         'About Us' => route('home').'#about-us',
         'Contact Us' => route('home').'#contact-us',
     ];
@@ -67,7 +68,7 @@
                 --}}
                 <nav aria-label="Main" class="hidden items-center gap-1 xl:flex">
                     @foreach ($nav as $label => $url)
-                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')))
+                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')) || ($label === 'Events' && request()->routeIs('events.*')))
                         <a href="{{ $url }}" data-nav-link @if ($current) aria-current="page" data-current @endif class="rounded-control px-3 py-2 text-caption01 font-semibold whitespace-nowrap transition-colors hover:bg-brand-sheet/60 data-current:bg-brand-sheet data-current:shadow-page">{{ $label }}</a>
                     @endforeach
                 </nav>
@@ -89,8 +90,8 @@
                         <div class="absolute inset-x-0 top-full mt-2 max-h-[calc(100svh-6rem)] overflow-y-auto rounded-card bg-brand-sheet p-5 shadow-page ring-1 ring-brand-line transition duration-200 starting:-translate-y-2 starting:opacity-0 sm:p-7">
                             <nav aria-label="Main">
                                 <ul class="divide-y divide-brand-line border-b border-brand-line">
-                                    @foreach (['Home', 'Knowledge Base'] as $label)
-                                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')))
+                                    @foreach (['Home', 'Knowledge Base', 'Events'] as $label)
+                                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')) || ($label === 'Events' && request()->routeIs('events.*')))
                                         <li>
                                             <a href="{{ $nav[$label] }}" @if ($current) aria-current="page" @endif class="flex items-center gap-4 py-4 font-display text-heading02 font-black hover:text-brand-crimson-strong">
                                                 {{ $label }}

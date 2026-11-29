@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    CalendarDays,
     CircleArrowUp,
     CircleUserRound,
     BookOpen,
@@ -40,6 +41,7 @@ import { home } from '@/routes';
 import { registrar } from '@/routes/admin';
 import { index as applications } from '@/routes/admin/applications';
 import { index as chapters } from '@/routes/admin/chapters';
+import { index as adminEvents } from '@/routes/admin/events';
 import { index as prepMaterials } from '@/routes/admin/exam/materials';
 import { index as questionBank } from '@/routes/admin/exam/questions';
 import { index as fees } from '@/routes/admin/fees';
@@ -177,6 +179,11 @@ const membershipNavItems: NavItem[] = [
         title: 'Chapters',
         href: chapters(),
         icon: Map,
+    },
+    {
+        title: 'Events',
+        href: adminEvents(),
+        icon: CalendarDays,
     },
 ];
 
