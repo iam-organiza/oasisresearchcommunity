@@ -50,10 +50,9 @@ class DirectoryController extends Controller
                             ->where('research_profiles.show_details', true)
                             ->where(fn (Builder $fields) => $fields
                                 ->where('research_profiles.institution', 'like', $like)
-                                // JSON compares case-sensitively on MySQL and MariaDB, so both sides go to lower case;
-                                // the stored JSON may spell accents as \u escapes, so that form is tried too.
-                                ->orWhereRaw('lower(research_profiles.areas) like ?', [mb_strtolower($like)])
-                                ->orWhereRaw('lower(research_profiles.areas) like ?', ['%'.mb_strtolower(trim((string) json_encode($word), '"')).'%']))));
+                                // JSON compares case-sensitively on MySQL and MariaDB, so both sides go to lower case.
+                                // Areas are stored with accents as written (json:unicode), so "yorùbá" matches too.
+                                ->orWhereRaw('lower(research_profiles.areas) like ?', [mb_strtolower($like)]))));
                 }
             })
             ->orderBy('users.last_name')

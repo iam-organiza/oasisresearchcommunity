@@ -76,7 +76,8 @@ class ResearchProfile extends Model
     protected function casts(): array
     {
         return [
-            'areas' => 'array',
+            // Accents stored as written, not \u escapes, so the directory can search them on any database.
+            'areas' => 'json:unicode',
             'links' => 'array',
             'cv_uploaded_at' => 'datetime',
             'listed' => 'boolean',
