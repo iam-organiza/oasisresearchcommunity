@@ -49,6 +49,21 @@ return [
     | payment from a foreign card costs OASIS more (3.9% + ₦100); the
     | member is charged the local rate.
     */
+    /*
+    |--------------------------------------------------------------------------
+    | OASIS Journals
+    |--------------------------------------------------------------------------
+    |
+    | Journals' server asks whether an author is a current member, for the 50%
+    | member discount (OASIS, 2026-11-29). Requests are signed with this secret,
+    | kept in both sites' .env; blank means the check is off on this server.
+    |
+    */
+
+    'journals' => [
+        'secret' => env('OASIS_JOURNALS_SECRET'),
+    ],
+
     'paystack' => [
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
         'public_key' => env('PAYSTACK_PUBLIC_KEY'),
