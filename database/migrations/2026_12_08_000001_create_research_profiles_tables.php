@@ -47,7 +47,7 @@ return new class extends Migration
         $now = now();
         DB::table('memberships')->whereNotNull('membership_application_id')->orderBy('id')
             ->each(function (object $membership) use ($now): void {
-                $application = DB::table('membership_applications')->find($membership->membership_application_id);
+                $application = DB::table('membership_applications')->where('id', $membership->membership_application_id)->first();
                 if ($application === null || DB::table('research_profiles')->where('user_id', $membership->user_id)->exists()) {
                     return;
                 }
