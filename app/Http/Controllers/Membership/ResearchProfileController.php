@@ -38,8 +38,10 @@ class ResearchProfileController extends Controller
                 'areas' => implode(', ', $profile->areas ?? []),
                 'orcid' => $profile->orcid ?? '',
                 'bio' => $profile->bio ?? '',
+                'links' => collect(ResearchProfile::LINKS)->mapWithKeys(fn (array $link, string $key) => [$key => $profile->links[$key] ?? ''])->all(),
                 'listed' => $profile->listed,
                 'show_details' => $profile->show_details,
+                'share_cv' => $profile->share_cv,
                 'publications' => $user->publications()->get()->map(fn (MemberPublication $publication) => [
                     'title' => $publication->title,
                     'venue' => $publication->venue,
@@ -47,6 +49,15 @@ class ResearchProfileController extends Controller
                     'link' => $publication->link ?? '',
                 ])->values(),
             ],
+            // Their CV, kept apart from the form (uploading and removing save at once).
+            'cv' => $profile->cv_path ? [
+                'name' => $profile->cv_name,
+                'size' => $profile->cv_size,
+                'uploaded' => $profile->cv_uploaded_at?->format('j F Y'),
+                'url' => route('membership.profile.cv'),
+            ] : null,
+            'application_cv' => $profile->cv_path === null && ResearchProfiles::applicationCv($user) !== null,
+            'link_labels' => collect(ResearchProfile::LINKS)->map(fn (array $link) => $link['label'])->all(),
             'member' => [
                 'name' => $user->name,
                 'grade' => $membership->grade->label(),
@@ -56,6 +67,7 @@ class ResearchProfileController extends Controller
                 'areas' => ResearchProfile::MAX_AREAS,
                 'bio' => ResearchProfile::MAX_BIO,
                 'publications' => ApplicationSteps::MAX_PUBLICATIONS,
+                'cv_megabytes' => (int) (ResearchProfile::MAX_CV_KILOBYTES / 1024),
             ],
         ]);
     }
@@ -72,8 +84,11 @@ class ResearchProfileController extends Controller
             'areas' => ['nullable', 'string', 'max:600'],
             'orcid' => ['nullable', 'string', 'max:60'],
             'bio' => ['nullable', 'string', 'max:'.ResearchProfile::MAX_BIO],
+            'links' => ['array'],
+            'links.*' => ['nullable', 'string', 'max:300'],
             'listed' => ['boolean'],
             'show_details' => ['boolean'],
+            'share_cv' => ['boolean'],
             'publications' => ['array', 'max:'.ApplicationSteps::MAX_PUBLICATIONS],
             'publications.*.title' => ['required', 'string', 'max:300'],
             'publications.*.venue' => ['required', 'string', 'max:200'],
@@ -98,6 +113,21 @@ class ResearchProfileController extends Controller
         } elseif (collect($areas)->contains(fn (string $area) => mb_strlen($area) > 60)) {
             $errors['areas'] = 'Keep each area to 60 characters.';
         }
+        $links = [];
+        foreach (ResearchProfile::LINKS as $key => $link) {
+            $typed = trim((string) ($data['links'][$key] ?? ''));
+            if ($typed === '') {
+                continue;
+            }
+            $address = ResearchProfiles::link($key, $typed);
+            if ($address === null) {
+                $errors["links.{$key}"] = $link['hosts'] === null
+                    ? 'Enter a full web address, such as https://example.org.'
+                    : 'Enter the address of your '.$link['label'].' page.';
+            } else {
+                $links[$key] = $address;
+            }
+        }
         if (trim($data['orcid'] ?? '') !== '' && $orcid === null) {
             $errors['orcid'] = 'That is not a valid ORCID iD. It looks like 0000-0002-1825-0097.';
         }
@@ -105,17 +135,22 @@ class ResearchProfileController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        DB::transaction(function () use ($user, $data, $areas, $orcid): void {
-            ResearchProfiles::for($user)->update([
+        DB::transaction(function () use ($user, $data, $areas, $orcid, $links): void {
+            $profile = ResearchProfiles::for($user);
+            $listed = (bool) ($data['listed'] ?? false);
+            $details = $listed && (bool) ($data['show_details'] ?? false);
+            $profile->update([
                 'institution' => trim($data['institution']),
                 'department' => trim($data['department'] ?? '') ?: null,
                 'position' => trim($data['position']),
                 'areas' => $areas ?: null,
                 'orcid' => $orcid,
+                'links' => $links ?: null,
                 'bio' => trim($data['bio'] ?? '') ?: null,
-                'listed' => (bool) ($data['listed'] ?? false),
-                // Details only show inside a listing.
-                'show_details' => (bool) ($data['listed'] ?? false) && (bool) ($data['show_details'] ?? false),
+                'listed' => $listed,
+                // Details only show inside a listing, and the CV only with the details.
+                'show_details' => $details,
+                'share_cv' => $details && $profile->cv_path !== null && (bool) ($data['share_cv'] ?? false),
             ]);
 
             $user->publications()->delete();
