@@ -12,15 +12,17 @@
             'amount' => $dueNow,
             'note' => 'Your membership has lapsed because a subscription is unpaid. Your portfolio page is offline until you pay; everything comes back as soon as you do.',
         ],
-        $next && $next->balance() > 0 && $next->due_on && $next->due_on->lte(today()) => [
-            'title' => 'Subscription due',
-            'amount' => $next->balance(),
-            'note' => 'Due on '.$next->due_on->format('j F Y').'. Please pay by '.$next->graceEndsOn()?->format('j F Y').' to keep your membership active.',
+        $next && $next->dueNowAmount() > 0 => [
+            'title' => $next->parts > 1 ? 'Subscription part due' : 'Subscription due',
+            'amount' => $next->dueNowAmount(),
+            'note' => 'Due on '.$next->currentDueOn()?->format('j F Y').'. Please pay by '.$next->graceEndsOn()?->format('j F Y').' to keep your membership active.',
         ],
-        $next && $next->balance() > 0 => [
-            'title' => 'Next subscription',
-            'amount' => $next->balance(),
-            'note' => 'Due on '.$next->due_on?->format('j F Y').'. You can pay early, all at once or in parts.',
+        $next && ($coming = $next->upcomingInstalment()) => [
+            'title' => $next->parts > 1 ? 'Next subscription part' : 'Next subscription',
+            'amount' => $coming['left'],
+            'note' => 'Due on '.$coming['due_on']->format('j F Y').($next->parts > 1
+                ? ", part {$coming['part']} of {$coming['of']} of your ".$naira($next->amount).' subscription. You can pay ahead at any time.'
+                : '. You can pay early, all at once or in parts.'),
         ],
         default => null,
     };

@@ -9,6 +9,8 @@ use App\Models\Membership;
 use App\Notifications\Account\MembershipLapsed;
 use App\Notifications\Account\SubscriptionDue;
 use App\Notifications\Account\SubscriptionFinalReminder;
+use App\Notifications\Account\SubscriptionPartDue;
+use App\Notifications\Account\SubscriptionPartLate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,10 @@ use Illuminate\Support\Facades\DB;
  *
  * There is at most one subscription waiting at a time: a lapsed member is
  * not charged for further years until they catch up.
+ *
+ * A member can pay in 2, 4 or 10 parts instead (DuesPlan, phase 2): each
+ * part gets a reminder a week before its date and another 7 days before
+ * its grace ends, and the member lapses once a part is 30 days late.
  */
 final class Subscriptions
 {
@@ -115,7 +121,7 @@ final class Subscriptions
 
         foreach (self::open($membership) as $charge) {
             $graceEnds = $charge->graceEndsOn();
-            if ($graceEnds === null || $charge->due_on === null || $charge->due_on->gt(today())) {
+            if ($graceEnds === null || $charge->due_on === null) {
                 continue;
             }
 
@@ -129,6 +135,16 @@ final class Subscriptions
                 continue;
             }
 
+            if ($charge->parts > 1) {
+                self::remindPart($membership, $charge, $graceEnds);
+
+                continue;
+            }
+
+            if ($charge->due_on->gt(today())) {
+                continue;
+            }
+
             if ($charge->reminded_due_at === null) {
                 $charge->forceFill(['reminded_due_at' => now()])->save();
                 MembershipMail::send($membership->user, new SubscriptionDue($charge));
@@ -136,6 +152,27 @@ final class Subscriptions
                 $charge->forceFill(['reminded_final_at' => now()])->save();
                 MembershipMail::send($membership->user, new SubscriptionFinalReminder($charge));
             }
+        }
+    }
+
+    /**
+     * For a subscription paid in parts: a reminder a week before the oldest
+     * unpaid part's date (or on the day, if it was chosen too late for
+     * that), then a last one 7 days before its grace ends. Once per part.
+     */
+    private static function remindPart(Membership $membership, Charge $charge, CarbonImmutable $graceEnds): void
+    {
+        $part = $charge->currentInstalment();
+        if ($part === null || $part['due_on'] === null || $part['due_on']->subDays(DuesPlan::REMINDER_DAYS)->gt(today())) {
+            return;
+        }
+
+        if (($charge->reminded_part ?? 0) < $part['part']) {
+            $charge->forceFill(['reminded_part' => $part['part']])->save();
+            MembershipMail::send($membership->user, new SubscriptionPartDue($charge));
+        } elseif (($charge->reminded_late_part ?? 0) < $part['part'] && $part['due_on']->lte(today()) && $graceEnds->subDays(self::FINAL_REMINDER_DAYS)->lte(today())) {
+            $charge->forceFill(['reminded_late_part' => $part['part']])->save();
+            MembershipMail::send($membership->user, new SubscriptionPartLate($charge));
         }
     }
 
@@ -152,7 +189,7 @@ final class Subscriptions
     {
         return DB::transaction(function () use ($membership, $due): Charge {
             $charge = Account::addCharge($membership->user, ChargeKind::Subscription, $membership->grade->annualDues(), null, $due->year, $membership);
-            $charge->forceFill(['due_on' => $due->toDateString()])->save();
+            $charge->forceFill(['due_on' => $due->toDateString(), 'parts' => $membership->dues_parts ?: 1])->save();
 
             return $charge;
         });

@@ -34,6 +34,7 @@ use Illuminate\Support\Str;
  * @property string|null $delivery_phone
  * @property CarbonImmutable|null $pack_posted_at
  * @property CarbonImmutable|null $pack_delivered_at
+ * @property int $dues_parts
  */
 #[Fillable(['user_id', 'membership_application_id', 'number', 'grade', 'grade_since', 'state_id', 'joined_on', 'activated_at', 'lapsed_at', 'recorded_by'])]
 class Membership extends Model
@@ -89,6 +90,7 @@ class Membership extends Model
             'lapsed_at' => 'datetime',
             'pack_posted_at' => 'datetime',
             'pack_delivered_at' => 'datetime',
+            'dues_parts' => 'integer',
         ];
     }
 
