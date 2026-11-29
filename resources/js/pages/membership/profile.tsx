@@ -1,8 +1,22 @@
-import { Head, useForm } from '@inertiajs/react';
-import { EyeOff, Users } from 'lucide-react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import {
+    Download,
+    EyeOff,
+    FileText,
+    Trash2,
+    Upload,
+    Users,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useConfirm } from '@/components/confirm-dialog';
 import Heading from '@/components/heading';
-import { Checkbox, Field, fieldClass } from '@/components/membership/form-bits';
+import {
+    Checkbox,
+    Field,
+    FieldError,
+    fieldClass,
+} from '@/components/membership/form-bits';
 import { PublicationsEditor } from '@/components/membership/publications-editor';
 import { StepGroup } from '@/components/membership/steps';
 import type { Publication } from '@/components/membership/types';
@@ -12,6 +26,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { profile as profileRoute } from '@/routes/membership';
 import { update } from '@/routes/membership/profile';
+import {
+    copy as copyCv,
+    destroy as destroyCv,
+    store as storeCv,
+} from '@/routes/membership/profile/cv';
 
 type Profile = {
     institution: string;
@@ -19,15 +38,38 @@ type Profile = {
     position: string;
     areas: string;
     orcid: string;
+    links: Record<LinkKey, string>;
     bio: string;
     listed: boolean;
     show_details: boolean;
+    share_cv: boolean;
     publications: Publication[];
 };
 
+type LinkKey = 'scholar' | 'researchgate' | 'linkedin' | 'website';
+
+type Cv = { name: string; size: number; uploaded: string; url: string };
+
 type Member = { name: string; grade: string; chapter: string | null };
 
-type Limits = { areas: number; bio: number; publications: number };
+type Limits = {
+    areas: number;
+    bio: number;
+    publications: number;
+    cv_megabytes: number;
+};
+
+const linkHints: Record<LinkKey, string> = {
+    scholar: 'https://scholar.google.com/citations?user=…',
+    researchgate: 'https://www.researchgate.net/profile/…',
+    linkedin: 'https://www.linkedin.com/in/…',
+    website: 'https://',
+};
+
+const megabytes = (bytes: number) =>
+    bytes < 1024 * 1024
+        ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+        : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 const splitAreas = (value: string) =>
     value
@@ -39,8 +81,26 @@ const splitAreas = (value: string) =>
  * What other signed-in current members will see in the directory, drawn
  * from the form as they type: nothing, the name line, or the full entry.
  */
-function DirectoryPreview({ data, member }: { data: Profile; member: Member }) {
+function DirectoryPreview({
+    data,
+    member,
+    hasCv,
+}: {
+    data: Profile;
+    member: Member;
+    hasCv: boolean;
+}) {
     const areas = splitAreas(data.areas);
+    const linkCount = Object.values(data.links).filter(
+        (link) => link.trim() !== '',
+    ).length;
+    const extras = [
+        data.orcid.trim() && 'ORCID iD',
+        linkCount > 0 && `${linkCount} ${linkCount === 1 ? 'link' : 'links'}`,
+        data.publications.length > 0 &&
+            `${data.publications.length} ${data.publications.length === 1 ? 'publication' : 'publications'}`,
+        hasCv && data.share_cv && 'CV to download',
+    ].filter((part): part is string => Boolean(part));
     const work = [data.position, data.department, data.institution]
         .map((part) => part.trim())
         .filter(Boolean)
@@ -108,17 +168,9 @@ function DirectoryPreview({ data, member }: { data: Profile; member: Member }) {
                                     {data.bio.trim()}
                                 </p>
                             )}
-                            {(data.orcid.trim() ||
-                                data.publications.length > 0) && (
+                            {extras.length > 0 && (
                                 <p className="text-muted-foreground">
-                                    {[
-                                        data.orcid.trim() && 'ORCID',
-                                        data.publications.length > 0 &&
-                                            `${data.publications.length} ${data.publications.length === 1 ? 'publication' : 'publications'}`,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' and ')}{' '}
-                                    on their page
+                                    {extras.join(', ')} on your entry
                                 </p>
                             )}
                         </div>
@@ -129,12 +181,146 @@ function DirectoryPreview({ data, member }: { data: Profile; member: Member }) {
     );
 }
 
+/**
+ * Their CV: upload, replace, take the one from their application, download
+ * or remove. Each saves at once, apart from the profile form.
+ */
+function CvBlock({
+    cv,
+    applicationCv,
+    maxMegabytes,
+}: {
+    cv: Cv | null;
+    applicationCv: boolean;
+    maxMegabytes: number;
+}) {
+    const input = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
+    const { confirm, dialog } = useConfirm();
+    const error = usePage<{ errors: Record<string, string> }>().props.errors.cv;
+    // Keeps any unsaved edits in the profile form while the CV saves.
+    const options = {
+        preserveScroll: true,
+        preserveState: true,
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+    };
+    const upload = (file: File | undefined) => {
+        if (file) {
+            router.post(
+                storeCv.url(),
+                { cv: file },
+                { ...options, forceFormData: true },
+            );
+        }
+        if (input.current) {
+            input.current.value = '';
+        }
+    };
+    const remove = async () => {
+        if (
+            await confirm({
+                title: 'Remove your CV?',
+                description:
+                    'It is deleted from the site, and other members can no longer download it.',
+                confirmLabel: 'Remove CV',
+                tone: 'danger',
+            })
+        ) {
+            router.delete(destroyCv.url(), options);
+        }
+    };
+
+    return (
+        <div className="grid gap-4">
+            <p className="text-sm text-muted-foreground">
+                PDF, up to {maxMegabytes} MB. If you share it below, other
+                members can read it, so take out your phone number, home address
+                and date of birth first.
+            </p>
+            {cv && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control border border-border p-4">
+                    <FileText
+                        className="size-5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                    />
+                    <div className="min-w-48 flex-1">
+                        <p className="truncate font-medium">{cv.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {megabytes(cv.size)}, added {cv.uploaded}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline" size="sm">
+                            {/* A file download, so a plain link. */}
+                            <a href={cv.url}>
+                                <Download />
+                                Download
+                            </a>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={remove}
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        >
+                            <Trash2 />
+                            Remove
+                        </Button>
+                    </div>
+                </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+                <input
+                    ref={input}
+                    id="cv"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden
+                    onChange={(e) => upload(e.target.files?.[0])}
+                />
+                <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => input.current?.click()}
+                >
+                    {busy ? <Spinner /> : <Upload />}
+                    {cv ? 'Replace your CV' : 'Upload your CV'}
+                </Button>
+                {!cv && applicationCv && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => router.post(copyCv.url(), {}, options)}
+                    >
+                        Use the CV from my application
+                    </Button>
+                )}
+            </div>
+            <FieldError message={error} />
+            {dialog}
+        </div>
+    );
+}
+
 export default function ResearchProfile({
     profile,
+    cv,
+    application_cv: applicationCv,
+    link_labels: linkLabels,
     member,
     limits,
 }: {
     profile: Profile;
+    cv: Cv | null;
+    application_cv: boolean;
+    link_labels: Record<LinkKey, string>;
     member: Member;
     limits: Limits;
 }) {
@@ -154,7 +340,7 @@ export default function ResearchProfile({
                 const publication = first.match(/^publications\.(\d+)\.(\w+)$/);
                 const id = publication
                     ? `pub-${publication[2]}-${publication[1]}`
-                    : first;
+                    : first.replace('.', '-');
                 document.getElementById(id)?.focus();
             },
         });
@@ -290,6 +476,50 @@ export default function ResearchProfile({
                         </StepGroup>
 
                         <StepGroup
+                            title="Links"
+                            description="Where else your work is. Each is optional."
+                        >
+                            <div className="grid gap-6 @xl:grid-cols-2">
+                                {(Object.keys(linkLabels) as LinkKey[]).map(
+                                    (key) => (
+                                        <Field
+                                            key={key}
+                                            id={`links-${key}`}
+                                            label={linkLabels[key]}
+                                            error={errorFor(`links.${key}`)}
+                                            optional
+                                        >
+                                            <Input
+                                                id={`links-${key}`}
+                                                type="url"
+                                                inputMode="url"
+                                                placeholder={linkHints[key]}
+                                                value={data.links[key]}
+                                                onChange={(e) =>
+                                                    setData('links', {
+                                                        ...data.links,
+                                                        [key]: e.target.value,
+                                                    })
+                                                }
+                                                aria-invalid={
+                                                    !!errorFor(`links.${key}`)
+                                                }
+                                            />
+                                        </Field>
+                                    ),
+                                )}
+                            </div>
+                        </StepGroup>
+
+                        <StepGroup title="Your CV">
+                            <CvBlock
+                                cv={cv}
+                                applicationCv={applicationCv}
+                                maxMegabytes={limits.cv_megabytes}
+                            />
+                        </StepGroup>
+
+                        <StepGroup
                             as="fieldset"
                             title="Publications"
                             description="Journal articles, books, ebooks and book chapters, with a link or DOI address where there is one."
@@ -320,6 +550,9 @@ export default function ResearchProfile({
                                             show_details: checked
                                                 ? current.show_details
                                                 : false,
+                                            share_cv: checked
+                                                ? current.share_cv
+                                                : false,
                                         }))
                                     }
                                 >
@@ -331,13 +564,42 @@ export default function ResearchProfile({
                                         id="show_details"
                                         checked={data.show_details}
                                         onChange={(checked) =>
-                                            setData('show_details', checked)
+                                            form.setData((current) => ({
+                                                ...current,
+                                                show_details: checked,
+                                                share_cv: checked
+                                                    ? current.share_cv
+                                                    : false,
+                                            }))
                                         }
                                     >
                                         Also show my work, research areas, ORCID
-                                        iD, bio and publications.
+                                        iD, links, bio and publications.
                                     </Checkbox>
                                 )}
+                                {data.listed &&
+                                    data.show_details &&
+                                    (cv ? (
+                                        <Checkbox
+                                            id="share_cv"
+                                            checked={data.share_cv}
+                                            onChange={(checked) =>
+                                                setData('share_cv', checked)
+                                            }
+                                        >
+                                            Let other current members download
+                                            my CV. Only signed-in current
+                                            members can, from your directory
+                                            entry. It is never public. You can
+                                            untick this or remove your CV at any
+                                            time.
+                                        </Checkbox>
+                                    ) : (
+                                        <p className="px-1 text-sm text-muted-foreground">
+                                            Upload a CV above to let other
+                                            members download it.
+                                        </p>
+                                    ))}
                             </div>
                         </StepGroup>
 
@@ -362,7 +624,11 @@ export default function ResearchProfile({
                     </form>
 
                     <aside className="grid gap-6 @4xl:sticky @4xl:top-6">
-                        <DirectoryPreview data={data} member={member} />
+                        <DirectoryPreview
+                            data={data}
+                            member={member}
+                            hasCv={cv !== null}
+                        />
                         <p className="flex items-start gap-3 px-1 text-sm text-muted-foreground">
                             <Users
                                 className="mt-0.5 size-4 shrink-0"

@@ -76,6 +76,11 @@ class User extends Authenticatable implements MustVerifyEmail
         static::creating(function (User $user): void {
             $user->user_ref ??= (string) Str::uuid();
         });
+
+        // Deleting the account deletes their CV file too; the database rows go by cascade (phase 2).
+        static::deleting(function (User $user): void {
+            $user->researchProfile()->first()?->delete();
+        });
     }
 
     /**

@@ -2,6 +2,8 @@
 
 namespace App\Membership;
 
+use App\Enums\Membership\DocumentKind;
+use App\Models\ApplicationDocument;
 use App\Models\ApplicationPublication;
 use App\Models\Membership;
 use App\Models\MembershipApplication;
@@ -79,6 +81,54 @@ final class ResearchProfiles
         }
 
         return implode('-', str_split($digits, 4));
+    }
+
+    /**
+     * A profile link as a full https address, or null when it is not one, or
+     * not on the site its field is for (Google Scholar, ResearchGate,
+     * LinkedIn; the website field takes any site). An address typed without
+     * https:// gets it.
+     */
+    public static function link(string $key, string $value): ?string
+    {
+        $value = trim($value);
+        if (! preg_match('#^[a-z][a-z0-9+.-]*://#i', $value)) {
+            $value = 'https://'.$value;
+        }
+        $parts = parse_url($value);
+        $scheme = Str::lower((string) ($parts['scheme'] ?? ''));
+        $host = Str::lower((string) ($parts['host'] ?? ''));
+        if (! in_array($scheme, ['http', 'https'], true) || filter_var($value, FILTER_VALIDATE_URL) === false || ! str_contains($host, '.')) {
+            return null;
+        }
+
+        $allowed = match ($key) {
+            // Google Scholar has a site per country: scholar.google.com, scholar.google.com.ng…
+            'scholar' => preg_match('/^scholar\.google\.[a-z.]+$/', $host) === 1,
+            'researchgate', 'linkedin' => $host === ($site = $key === 'researchgate' ? 'researchgate.net' : 'linkedin.com') || str_ends_with($host, '.'.$site),
+            default => true,
+        };
+
+        return $allowed ? 'https://'.substr($value, strlen($scheme) + 3) : null;
+    }
+
+    /**
+     * The CV from the application they were admitted on, if it is a PDF
+     * (applications also took images), to copy onto their profile.
+     */
+    public static function applicationCv(User $user): ?ApplicationDocument
+    {
+        $applicationId = $user->membership()->value('membership_application_id');
+        if ($applicationId === null) {
+            return null;
+        }
+
+        return ApplicationDocument::query()
+            ->where('membership_application_id', $applicationId)
+            ->where('kind', DocumentKind::Cv)
+            ->where('mime_type', 'application/pdf')
+            ->latest('id')
+            ->first();
     }
 
     /**
