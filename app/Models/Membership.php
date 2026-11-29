@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * A member on the register: their number, grade and chapter. They are an
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $user_id
  * @property int|null $membership_application_id
  * @property string|null $number issued when the induction fee is settled
+ * @property string $verify_code opens the public check (the QR on the certificate); never guessable
  * @property Grade $grade
  * @property CarbonImmutable|null $grade_since
  * @property int|null $state_id
@@ -37,6 +39,36 @@ class Membership extends Model
 {
     /** Days after a subscription falls due before an unpaid member lapses (OASIS, 2026-11-27). */
     public const GRACE_DAYS = 30;
+
+    protected static function booted(): void
+    {
+        // Every membership gets its check code when it is made, whichever way it is made.
+        static::creating(function (Membership $membership): void {
+            $membership->verify_code ??= Str::lower(Str::random(32));
+        });
+    }
+
+    /**
+     * The public check for this member, as the certificate's QR opens it.
+     */
+    public function verifyUrl(): string
+    {
+        return route('verify.show', $this->verify_code);
+    }
+
+    /**
+     * Where they stand, for the public check: 'current' (in good standing),
+     * 'lapsed' (dues overdue past the grace period) or 'not_current'
+     * (the induction fee is no longer settled).
+     */
+    public function standing(): string
+    {
+        return match (true) {
+            $this->isActive() => 'current',
+            $this->isLapsed() => 'lapsed',
+            default => 'not_current',
+        };
+    }
 
     /**
      * @return array<string, string>

@@ -28,6 +28,7 @@ use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
 use App\Http\Controllers\Site\LegalPageController;
+use App\Http\Controllers\Site\VerifyMemberController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -43,6 +44,11 @@ Route::post('knowledge-base/{slug}/comments', [KnowledgeBaseController::class, '
 // Their text is edited on Website → Legal pages; the partials are the built-in text.
 Route::get('terms-conditions', [LegalPageController::class, 'terms'])->name('terms');
 Route::get('privacy-policy', [LegalPageController::class, 'privacy'])->name('privacy');
+
+// Verify a member: the certificate's QR opens /verify/{code}; typing a number needs the surname too.
+Route::get('verify', [VerifyMemberController::class, 'form'])->name('verify');
+Route::post('verify', [VerifyMemberController::class, 'lookup'])->middleware('throttle:10,1')->name('verify.lookup');
+Route::get('verify/{code}', [VerifyMemberController::class, 'show'])->where('code', '[a-z0-9]{20,40}')->middleware('throttle:60,1')->name('verify.show');
 
 // Addresses used by the first site.
 Route::get('post', [KnowledgeBaseController::class, 'legacy']);
