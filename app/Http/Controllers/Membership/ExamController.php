@@ -15,7 +15,9 @@ use App\Models\PrepMaterial;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -100,6 +102,9 @@ class ExamController extends Controller
             return to_route('membership.exam');
         }
 
+        // Opening the page again (after closing the tab, say) ends any time away.
+        Exam::backOnPage($attempt);
+
         return Inertia::render('membership/exam-sit', [
             'attempt' => [
                 'id' => $attempt->id,
@@ -130,6 +135,20 @@ class ExamController extends Controller
         Exam::answer($attempt, (int) $data['position'], (int) $data['option']);
 
         return back();
+    }
+
+    /**
+     * The exam page says the candidate left it, or came back. Sent by fetch
+     * (with keepalive, so it gets out as the tab is hidden), answered with no content.
+     */
+    public function away(Request $request, ExamAttempt $attempt): HttpResponse
+    {
+        abort_unless($attempt->user_id === $request->user()->id, 404);
+        $data = $request->validate(['state' => ['required', Rule::in(['left', 'back'])]]);
+
+        $data['state'] === 'left' ? Exam::leftPage($attempt) : Exam::backOnPage($attempt);
+
+        return response()->noContent();
     }
 
     public function finish(Request $request, ExamAttempt $attempt): RedirectResponse

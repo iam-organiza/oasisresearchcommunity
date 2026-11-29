@@ -27,6 +27,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property float|null $percent
  * @property bool|null $passed
  * @property array<string, array{label: string, correct: int, total: int}>|null $area_scores
+ * @property int $away_count times the candidate left the exam page
+ * @property int $away_seconds time away from the exam page in all
+ * @property CarbonImmutable|null $away_since when they left, while they are away
  */
 #[Fillable(['user_id', 'membership_application_id', 'charge_id', 'number', 'grade', 'started_at', 'ends_at', 'total'])]
 class ExamAttempt extends Model
@@ -38,6 +41,7 @@ class ExamAttempt extends Model
     {
         return [
             'grade' => Grade::class,
+            'away_since' => 'immutable_datetime',
             'started_at' => 'datetime',
             'ends_at' => 'datetime',
             'finished_at' => 'datetime',

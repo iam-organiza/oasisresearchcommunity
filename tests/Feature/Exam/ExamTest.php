@@ -245,6 +245,51 @@ class ExamTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('membership.exam.sit', $attempt))->assertNotFound();
     }
 
+    public function test_leaving_the_exam_page_is_timed_on_the_server_and_shown_to_the_registrar(): void
+    {
+        $this->freezeTime();
+        $application = $this->candidate();
+        $user = $application->user;
+        $this->actingAs($user)->post(route('membership.exam.start'));
+        $attempt = ExamAttempt::query()->where('user_id', $user->id)->sole();
+
+        // Away twice: 90 seconds, then a second "left" while already away is not counted again.
+        $this->actingAs($user)->post(route('membership.exam.away', $attempt), ['state' => 'left'])->assertNoContent();
+        $this->actingAs($user)->post(route('membership.exam.away', $attempt), ['state' => 'left'])->assertNoContent();
+        $this->travel(90)->seconds();
+        $this->actingAs($user)->post(route('membership.exam.away', $attempt), ['state' => 'back'])->assertNoContent();
+
+        // Closing the tab and opening the exam again later ends the time away too.
+        $this->actingAs($user)->post(route('membership.exam.away', $attempt), ['state' => 'left']);
+        $this->travel(30)->seconds();
+        $this->actingAs($user)->get(route('membership.exam.sit', $attempt))->assertOk();
+
+        $attempt->refresh();
+        $this->assertSame(2, $attempt->away_count);
+        $this->assertSame(120, $attempt->away_seconds);
+        $this->assertNull($attempt->away_since);
+
+        // Still away when the time runs out: counted up to the end, not beyond.
+        $this->actingAs($user)->post(route('membership.exam.away', $attempt), ['state' => 'left']);
+        $this->travel(2)->hours();
+        $this->artisan('exam:close-expired')->assertSuccessful();
+        $attempt->refresh();
+        $this->assertSame(3, $attempt->away_count);
+        $this->assertSame(3600, $attempt->away_seconds);
+
+        // Nothing changes once the attempt is over, and nobody else can report for it.
+        $this->actingAs($user)->post(route('membership.exam.away', $attempt), ['state' => 'left'])->assertNoContent();
+        $this->assertSame(3, $attempt->refresh()->away_count);
+        $this->actingAs(User::factory()->create())->post(route('membership.exam.away', $attempt), ['state' => 'left'])->assertNotFound();
+
+        $registrar = User::factory()->create();
+        $registrar->forceFill(['role' => 'registrar'])->save();
+        $this->actingAs($registrar)->get(route('admin.applications.show', $application))
+            ->assertInertia(fn ($page) => $page
+                ->where('application.exam_attempts.0.away_count', 3)
+                ->where('application.exam_attempts.0.away', 'Left the exam page 3 times, 1 hour away in all'));
+    }
+
     public function test_attempts_left_running_are_marked_by_the_scheduled_job(): void
     {
         $application = $this->candidate();

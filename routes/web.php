@@ -174,6 +174,7 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::get('exam/materials/{material}', [ExamController::class, 'material'])->name('exam.material');
     Route::get('exam/attempts/{attempt}', [ExamController::class, 'sit'])->name('exam.sit');
     Route::post('exam/attempts/{attempt}/answers', [ExamController::class, 'answer'])->middleware('throttle:240,1')->name('exam.answer');
+    Route::post('exam/attempts/{attempt}/away', [ExamController::class, 'away'])->middleware('throttle:120,1')->name('exam.away');
     Route::post('exam/attempts/{attempt}/finish', [ExamController::class, 'finish'])->name('exam.finish');
 });
 
