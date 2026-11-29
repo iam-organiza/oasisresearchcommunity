@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "684dd800a9693affa8804f2124542321",
+    "content-hash": "479022bf1298a7ec6ed090dc9e239941",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",

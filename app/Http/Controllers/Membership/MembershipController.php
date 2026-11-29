@@ -34,6 +34,11 @@ class MembershipController extends Controller
             'journey' => Journey::for($request->user(), $application, $membership),
             'membership' => $membership ? [
                 'number' => $membership->number,
+                // The print-ready certificate and card (Blade pages), once there is a number to put on them.
+                'documents' => $membership->number ? [
+                    'certificate' => route('membership.certificate'),
+                    'card' => route('membership.card'),
+                ] : null,
                 'grade' => $membership->grade->label(),
                 'chapter' => $membership->state ? "{$membership->state->name}, {$membership->state->region->name}" : null,
                 'joined_on' => $membership->joined_on->format('j F Y'),
