@@ -10,13 +10,13 @@ use App\Models\Post;
 use App\Models\PostCategory;
 use App\Models\Tag;
 use App\Support\ArticleHtml;
+use App\Support\ArticleImages;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -123,15 +123,12 @@ class PostController extends Controller
      */
     public function uploadImage(Request $request): JsonResponse
     {
-        $request->validate(
-            ['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120']],
-            ['image.max' => 'The image must be 5 MB or smaller.'],
-        );
+        $request->validate(ArticleImages::RULES, ArticleImages::MESSAGES);
 
         /** @var UploadedFile $file */
         $file = $request->file('image');
 
-        return response()->json(['url' => '/'.$this->storeImage($file)]);
+        return response()->json(['url' => '/'.ArticleImages::store($file)]);
     }
 
     public function storeCategory(Request $request): RedirectResponse
@@ -170,7 +167,7 @@ class PostController extends Controller
         $file = $request->file('featured_image_file');
 
         if ($file instanceof UploadedFile) {
-            $data['featured_image'] = $this->storeImage($file);
+            $data['featured_image'] = ArticleImages::store($file);
         } elseif ($request->boolean('remove_featured_image')) {
             $data['featured_image'] = null;
         }
@@ -200,17 +197,6 @@ class PostController extends Controller
                 default => 'Published. It is on the site now.',
             },
         };
-    }
-
-    /**
-     * Save an image and return its path relative to the public folder.
-     */
-    private function storeImage(UploadedFile $file): string
-    {
-        $name = 'img_'.Str::lower(Str::random(20)).'.'.$file->extension();
-        Storage::disk('media')->putFileAs('blog_images', $file, $name);
-
-        return 'assets/media/blog_images/'.$name;
     }
 
     /**

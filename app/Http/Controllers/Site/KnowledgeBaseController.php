@@ -74,7 +74,7 @@ class KnowledgeBaseController extends Controller
 
     public function show(Request $request, string $slug): View
     {
-        $post = Post::query()->where('slug', $slug)->with(['category', 'tags'])->firstOrFail();
+        $post = Post::query()->where('slug', $slug)->with(['category', 'tags', 'memberPost', 'author.membership'])->firstOrFail();
 
         // Editors and admins can open a draft or private post to check it before it goes out.
         abort_unless($post->isLive() || $request->user()?->role->canManageContent(), 404);

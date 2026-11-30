@@ -24,6 +24,10 @@ type Props = {
     value: string;
     onChange: (html: string) => void;
     uploadUrl: string;
+    /** Editors can switch to HTML; members writing posts cannot (phase 4, P4-2). */
+    allowHtml?: boolean;
+    /** The id of the visible label, so screen readers name the writing area. */
+    labelledBy?: string;
 };
 
 // The visual editor keeps only the formatting it knows. Articles written on
@@ -250,8 +254,12 @@ export default function RichTextEditor({
     value,
     onChange,
     uploadUrl,
+    allowHtml = true,
+    labelledBy,
 }: Props) {
-    const [htmlMode, setHtmlMode] = useState(() => NEEDS_HTML_MODE.test(value));
+    const [htmlMode, setHtmlMode] = useState(
+        () => allowHtml && NEEDS_HTML_MODE.test(value),
+    );
     const [uploadError, setUploadError] = useState('');
     const [uploading, setUploading] = useState(false);
     const [linkOpen, setLinkOpen] = useState(false);
@@ -266,6 +274,7 @@ export default function RichTextEditor({
             attributes: {
                 id,
                 class: 'article-body min-h-72 p-4 focus:outline-none',
+                ...(labelledBy ? { 'aria-labelledby': labelledBy } : {}),
             },
         },
         onUpdate: ({ editor }) => onChange(editor.getHTML()),
@@ -486,14 +495,16 @@ export default function RichTextEditor({
                         {uploadError}
                     </p>
                 )}
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={switchMode}
-                >
-                    {htmlMode ? 'Use the visual editor' : 'Edit as HTML'}
-                </Button>
+                {allowHtml && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={switchMode}
+                    >
+                        {htmlMode ? 'Use the visual editor' : 'Edit as HTML'}
+                    </Button>
+                )}
             </div>
         </div>
     );

@@ -14,12 +14,14 @@ import {
     Lightbulb,
     ListChecks,
     LayoutDashboard,
+    FilePen,
     FileText,
     Globe,
     GraduationCap,
     Map,
     MessageSquare,
     Package,
+    PenLine,
     Scale,
     ReceiptText,
     ShieldCheck,
@@ -55,6 +57,7 @@ import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
 import { index as upgradeRequests } from '@/routes/admin/upgrade-requests';
 import { index as memberDirectory } from '@/routes/members';
+import { index as memberPosts } from '@/routes/admin/member-posts';
 import { index as adminOpportunities } from '@/routes/admin/opportunities';
 import { index as posts } from '@/routes/admin/posts';
 import {
@@ -65,6 +68,7 @@ import {
     show as membership,
 } from '@/routes/membership';
 import { suggest as suggestOpportunity } from '@/routes/membership/opportunities';
+import { index as myPosts } from '@/routes/membership/posts';
 import { index as staff } from '@/routes/admin/staff';
 import {
     edit as websiteSection,
@@ -82,6 +86,11 @@ const contentNavItems: NavItem[] = [
         title: 'Comments',
         href: comments(),
         icon: MessageSquare,
+    },
+    {
+        title: 'Member posts',
+        href: memberPosts(),
+        icon: FilePen,
     },
     {
         title: 'Opportunities',
@@ -155,6 +164,11 @@ const currentMemberNavItems: NavItem[] = [
         title: 'Member directory',
         href: memberDirectory(),
         icon: Users,
+    },
+    {
+        title: 'My posts',
+        href: myPosts(),
+        icon: PenLine,
     },
     {
         title: 'Suggest an opportunity',
@@ -253,13 +267,19 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth, pendingComments, pendingUpgrades, pendingSuggestions } =
-        usePage<{
-            auth: Auth;
-            pendingComments: number | null;
-            pendingUpgrades: number | null;
-            pendingSuggestions: number | null;
-        }>().props;
+    const {
+        auth,
+        pendingComments,
+        pendingUpgrades,
+        pendingSuggestions,
+        pendingMemberPosts,
+    } = usePage<{
+        auth: Auth;
+        pendingComments: number | null;
+        pendingUpgrades: number | null;
+        pendingSuggestions: number | null;
+        pendingMemberPosts: number | null;
+    }>().props;
     // Each role sees only its own areas, staff work first and their own account last;
     // labels appear once there is more than one group.
     const membersOnly = (items: NavItem[]) =>
@@ -283,7 +303,9 @@ export function AppSidebar() {
                           ? { ...item, badge: pendingComments ?? 0 }
                           : item.title === 'Opportunities'
                             ? { ...item, badge: pendingSuggestions ?? 0 }
-                            : item,
+                            : item.title === 'Member posts'
+                              ? { ...item, badge: pendingMemberPosts ?? 0 }
+                              : item,
                   )
                 : [],
         },
