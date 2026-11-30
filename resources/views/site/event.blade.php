@@ -59,6 +59,9 @@
                         <div class="grid gap-1 p-5 sm:px-7">
                             <dt class="text-caption01 font-semibold text-brand-navy/70">Where</dt>
                             <dd class="font-semibold">{{ $event->placeLabel() }}</dd>
+                            @if ($event->state && $event->format->hasVenue())
+                                <dd class="text-caption01 text-brand-navy/70">Hosted by the <a href="{{ route('chapters.show', $event->state->slug) }}" class="underline decoration-brand-line underline-offset-4 hover:decoration-current">{{ $event->state->name }} chapter</a>.</dd>
+                            @endif
                             @if ($event->hasOnlinePart())
                                 <dd class="text-caption01 text-brand-navy/70">The online link goes to people with a confirmed place.</dd>
                             @endif

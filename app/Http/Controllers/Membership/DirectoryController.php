@@ -33,7 +33,7 @@ class DirectoryController extends Controller
         $grade = Grade::tryFrom((string) $request->query('grade', ''));
         $chapter = (int) $request->query('chapter', 0) ?: null;
 
-        $members = $this->listed()
+        $members = self::listed()
             ->with(['user.researchProfile', 'state'])
             ->when($grade, fn (Builder $query) => $query->where('memberships.grade', $grade->value))
             ->when($chapter, fn (Builder $query) => $query->where('memberships.state_id', $chapter))
@@ -60,10 +60,10 @@ class DirectoryController extends Controller
             ->select('memberships.*')
             ->paginate(self::PER_PAGE)
             ->withQueryString()
-            ->through(fn (Membership $membership) => $this->card($membership));
+            ->through(fn (Membership $membership) => self::card($membership));
 
         $chapters = State::query()
-            ->whereIn('id', $this->listed()->whereNotNull('memberships.state_id')->select('memberships.state_id'))
+            ->whereIn('id', self::listed()->whereNotNull('memberships.state_id')->select('memberships.state_id'))
             ->orderBy('name')
             ->get(['id', 'name'])
             ->map(fn (State $state) => ['value' => (string) $state->id, 'label' => $state->name]);
@@ -90,7 +90,7 @@ class DirectoryController extends Controller
 
         return Inertia::render('directory/show', [
             'member' => [
-                ...$this->card($membership),
+                ...self::card($membership),
                 'bio' => $details ? $profile->bio : null,
                 'orcid' => $details ? $profile->orcid : null,
                 'links' => $details ? collect(ResearchProfile::LINKS)
@@ -122,11 +122,12 @@ class DirectoryController extends Controller
 
     /**
      * Current members who chose to be listed, with their user and profile
-     * joined for searching and sorting.
+     * joined for searching and sorting. The chapter pages use the same rule
+     * for their local members list (phase 3, P3-4).
      *
      * @return Builder<Membership>
      */
-    private function listed(): Builder
+    public static function listed(): Builder
     {
         return Membership::query()
             ->join('users', 'users.id', '=', 'memberships.user_id')
@@ -139,7 +140,7 @@ class DirectoryController extends Controller
     private function entry(string $ref): Membership
     {
         /** @var Membership $membership */
-        $membership = $this->listed()
+        $membership = self::listed()
             ->where('users.user_ref', $ref)
             ->select('memberships.*')
             ->with(['user.researchProfile', 'state'])
@@ -151,7 +152,7 @@ class DirectoryController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function card(Membership $membership): array
+    public static function card(Membership $membership): array
     {
         /** @var User $user */
         $user = $membership->user;
