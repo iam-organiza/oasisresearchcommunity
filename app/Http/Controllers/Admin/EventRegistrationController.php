@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\Events\RegistrationStatus;
 use App\Http\Controllers\Controller;
+use App\Membership\EventAttendance;
 use App\Models\Event;
 use App\Models\EventRegistration;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,6 +40,10 @@ class EventRegistrationController extends Controller
                 'capacity' => $event->capacity,
                 'places_left' => $event->placesLeft(),
                 'status' => $event->status->value,
+                // Attendance can be marked once the event has started (phase 3, P3-3).
+                'can_mark' => EventAttendance::canMark($event),
+                'attended' => $event->registrations()->whereNotNull('attended_at')->where('status', 'confirmed')->count(),
+                'cpd' => $event->cpdLabel(),
                 'edit_url' => route('admin.events.edit', $event),
             ],
             'show' => $show,
@@ -63,6 +69,28 @@ class EventRegistrationController extends Controller
             'registered' => $registration->created_at->format('j M Y'),
             'confirmed' => $registration->confirmed_at?->format('j M Y'),
             'account_url' => route('admin.accounts.show', $registration->user_id),
+            'attended' => $registration->hasAttended(),
         ];
+    }
+
+    public function attendance(Request $request, Event $event, EventRegistration $registration): RedirectResponse
+    {
+        abort_unless($registration->event_id === $event->id, 404);
+        $attended = $request->validate(['attended' => ['required', 'boolean']])['attended'];
+
+        EventAttendance::mark($registration->setRelation('event', $event), (bool) $attended, $request->user());
+
+        return back();
+    }
+
+    public function attendEveryone(Request $request, Event $event): RedirectResponse
+    {
+        if (! EventAttendance::canMark($event)) {
+            return back()->withErrors(['attendance' => 'Attendance can be marked once the event has started.']);
+        }
+        $marked = EventAttendance::markEveryone($event, $request->user());
+        Inertia::flash('toast', ['type' => 'success', 'message' => $marked === 0 ? 'Everyone with a place is already marked.' : "Marked {$marked} as attended."]);
+
+        return back();
     }
 }

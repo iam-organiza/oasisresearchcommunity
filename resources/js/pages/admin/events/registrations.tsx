@@ -1,12 +1,16 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
+import { useState } from 'react';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import {
+    attendance,
     index,
     registrations as registrationsRoute,
 } from '@/routes/admin/events';
+import { everyone } from '@/routes/admin/events/attendance';
 
 type Tab = 'confirmed' | 'awaiting_payment' | 'withdrawn';
 
@@ -21,7 +25,42 @@ type Row = {
     registered: string;
     confirmed: string | null;
     account_url: string;
+    attended: boolean;
 };
+
+/** The "Attended" tick on a confirmed place (phase 3, P3-3). */
+function AttendedTick({ eventId, row }: { eventId: number; row: Row }) {
+    const [saving, setSaving] = useState(false);
+    const id = `attended-${row.id}`;
+
+    return (
+        <label
+            htmlFor={id}
+            className="flex min-h-9 cursor-pointer items-center gap-2 rounded-control px-3 text-sm font-semibold ring-1 ring-border ring-inset has-[[data-state=checked]]:bg-emerald-50 has-[[data-state=checked]]:ring-emerald-600/40 dark:has-[[data-state=checked]]:bg-emerald-400/10"
+        >
+            <Checkbox
+                id={id}
+                checked={row.attended}
+                disabled={saving}
+                onCheckedChange={(checked) =>
+                    router.post(
+                        attendance.url({
+                            event: eventId,
+                            registration: row.id,
+                        }),
+                        { attended: checked === true },
+                        {
+                            preserveScroll: true,
+                            onStart: () => setSaving(true),
+                            onFinish: () => setSaving(false),
+                        },
+                    )
+                }
+            />
+            Attended
+        </label>
+    );
+}
 
 const EMPTY: Record<Tab, string> = {
     confirmed: 'Nobody has a confirmed place yet.',
@@ -43,6 +82,9 @@ export default function EventRegistrations({
         capacity: number | null;
         places_left: number | null;
         status: string;
+        can_mark: boolean;
+        attended: number;
+        cpd: string | null;
         edit_url: string;
     };
     show: Tab;
@@ -51,6 +93,8 @@ export default function EventRegistrations({
     registrations: Row[];
 }) {
     const tabs: Tab[] = ['confirmed', 'awaiting_payment', 'withdrawn'];
+    const { errors } = usePage().props as { errors: Record<string, string> };
+    const marking = event.can_mark && show === 'confirmed';
 
     return (
         <>
@@ -75,6 +119,51 @@ export default function EventRegistrations({
                     . A paid place is confirmed once its fee is settled; record
                     bank transfers on the person's account.
                 </p>
+
+                {event.can_mark ? (
+                    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-muted/40 p-4 md:px-6">
+                        <p>
+                            <span className="font-semibold">
+                                {event.attended} of {counts.confirmed} marked as
+                                attended.
+                            </span>{' '}
+                            Attending gives them a certificate
+                            {event.cpd
+                                ? ` and ${event.cpd} on their CPD record`
+                                : ''}
+                            .
+                        </p>
+                        {event.attended < counts.confirmed && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    router.post(
+                                        everyone.url(event.id),
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                            >
+                                Mark everyone as attended
+                            </Button>
+                        )}
+                    </div>
+                ) : (
+                    event.status === 'published' && (
+                        <p className="mb-6 text-sm text-muted-foreground">
+                            You can mark who attended once the event starts.
+                        </p>
+                    )
+                )}
+                {errors.attendance && (
+                    <p
+                        role="alert"
+                        className="mb-6 font-semibold text-destructive"
+                    >
+                        {errors.attendance}
+                    </p>
+                )}
 
                 <div className="rounded-card border border-border bg-background">
                     <nav
@@ -142,8 +231,9 @@ export default function EventRegistrations({
                                     </span>
                                     <span className="grid gap-0.5 text-sm">
                                         <span>
-                                            {row.price},{' '}
-                                            {row.rate.toLowerCase()} price
+                                            {row.price === 'Free'
+                                                ? 'Free'
+                                                : `${row.price}, ${row.rate.toLowerCase()} price`}
                                             {row.paid && `, ${row.paid} paid`}
                                         </span>
                                         <span className="text-muted-foreground">
@@ -152,11 +242,23 @@ export default function EventRegistrations({
                                                 `, confirmed ${row.confirmed}`}
                                         </span>
                                     </span>
-                                    <Button asChild variant="outline" size="sm">
-                                        <Link href={row.account_url}>
-                                            Account
-                                        </Link>
-                                    </Button>
+                                    <span className="flex items-center gap-2">
+                                        {marking && (
+                                            <AttendedTick
+                                                eventId={event.id}
+                                                row={row}
+                                            />
+                                        )}
+                                        <Button
+                                            asChild
+                                            variant="outline"
+                                            size="sm"
+                                        >
+                                            <Link href={row.account_url}>
+                                                Account
+                                            </Link>
+                                        </Button>
+                                    </span>
                                 </li>
                             ))}
                         </ul>

@@ -15,9 +15,9 @@
     <body class="min-h-dvh bg-brand-desk font-sans text-brand-navy antialiased print:bg-white">
         <header class="sticky top-0 z-10 border-b border-brand-line bg-brand-sheet print:hidden">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-                <a href="{{ route('membership.show') }}" class="inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">
+                <a href="{{ $backUrl ?? route('membership.show') }}" class="inline-flex min-h-11 items-center gap-2 font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">
                     <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-                    My membership
+                    {{ $backLabel ?? 'My membership' }}
                 </a>
                 <p class="min-w-0 flex-1 truncate text-brand-navy/70">@yield('title')</p>
                 <button type="button" onclick="window.print()" class="btn btn-ink min-h-11">Print or save as PDF</button>

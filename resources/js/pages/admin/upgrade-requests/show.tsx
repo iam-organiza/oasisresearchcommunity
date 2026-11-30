@@ -50,6 +50,21 @@ type Profile = {
     }[];
 };
 
+type Cpd = {
+    years: { year: number; verified: number; self: number; total: number }[];
+    items: {
+        source: 'verified' | 'self';
+        title: string;
+        provider: string;
+        on: string;
+        hours: number;
+    }[];
+    more: number;
+};
+
+const hours = (value: number) =>
+    `${Number.isInteger(value) ? value : value.toFixed(1)} ${value === 1 ? 'hour' : 'hours'}`;
+
 type GradeOption = {
     value: string;
     label: string;
@@ -202,10 +217,12 @@ function Decision({
 export default function UpgradeRequestShow({
     request,
     profile,
+    cpd,
     options,
 }: {
     request: Request;
     profile: Profile | null;
+    cpd: Cpd;
     options: GradeOption[];
 }) {
     const work = profile
@@ -263,6 +280,72 @@ export default function UpgradeRequestShow({
                                         </li>
                                     ))}
                                 </ul>
+                            )}
+                        </Section>
+
+                        <Section title="CPD record">
+                            {cpd.items.length === 0 ? (
+                                <p className="text-muted-foreground">
+                                    Nothing on their CPD record yet.
+                                </p>
+                            ) : (
+                                <div className="grid gap-4">
+                                    <ul className="flex flex-wrap gap-x-8 gap-y-3">
+                                        {cpd.years.slice(0, 4).map((year) => (
+                                            <li key={year.year}>
+                                                <p className="text-sm text-muted-foreground">
+                                                    {year.year}
+                                                </p>
+                                                <p className="font-semibold">
+                                                    {hours(year.total)}
+                                                </p>
+                                                <p className="text-sm text-muted-foreground">
+                                                    {hours(year.verified)}{' '}
+                                                    verified
+                                                </p>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <ul className="divide-y divide-border rounded-card border border-border">
+                                        {cpd.items.map((item, i) => (
+                                            <li
+                                                key={i}
+                                                className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 px-4 py-3"
+                                            >
+                                                <span className="min-w-0">
+                                                    <span className="font-semibold">
+                                                        {item.title}
+                                                    </span>
+                                                    <span className="block text-sm text-muted-foreground">
+                                                        {[
+                                                            item.provider,
+                                                            item.on,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(', ')}
+                                                        {'. '}
+                                                        {item.source ===
+                                                        'verified'
+                                                            ? 'Verified (OASIS event attended)'
+                                                            : 'Self-recorded'}
+                                                    </span>
+                                                </span>
+                                                <span className="font-semibold">
+                                                    {hours(item.hours)}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    {cpd.more > 0 && (
+                                        <p className="text-sm text-muted-foreground">
+                                            And {cpd.more} older{' '}
+                                            {cpd.more === 1
+                                                ? 'activity'
+                                                : 'activities'}
+                                            .
+                                        </p>
+                                    )}
+                                </div>
                             )}
                         </Section>
 
