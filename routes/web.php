@@ -35,6 +35,7 @@ use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
 use App\Http\Controllers\Membership\UpgradeRequestController;
+use App\Http\Controllers\Site\ChapterController as SiteChapterController;
 use App\Http\Controllers\Site\EventCertificateController;
 use App\Http\Controllers\Site\EventController as SiteEventController;
 use App\Http\Controllers\Site\HomeController;
@@ -50,6 +51,9 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
 Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
 Route::get('events/{slug}', [SiteEventController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('events.show');
+// Chapter pages (phase 3, P3-4).
+Route::get('chapters', [SiteChapterController::class, 'index'])->name('chapters.index');
+Route::get('chapters/{slug}', [SiteChapterController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('chapters.show');
 // The public check for an attendance certificate, from its QR code (phase 3, P3-3).
 Route::get('events/certificates/{code}', [EventCertificateController::class, 'check'])->where('code', '[A-Za-z0-9]{10}')->middleware('throttle:60,1')->name('events.certificates.check');
 // Registering needs an account (phase 3, P3-2); the GET carries signed-out visitors through sign-in.
@@ -141,7 +145,8 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::post('charges/{charge}/payments', [AdminAccountController::class, 'storePayment'])->name('charges.payments.store');
         Route::post('payments/{payment}/void', [AdminAccountController::class, 'voidPayment'])->name('payments.void');
 
-        Route::get('chapters', ChapterController::class)->name('chapters.index');
+        Route::get('chapters', [ChapterController::class, 'index'])->name('chapters.index');
+        Route::post('chapters/{state}/coordinator', [ChapterController::class, 'coordinator'])->name('chapters.coordinator');
 
         Route::resource('events', AdminEventController::class)->except('show');
         Route::post('events/{event}/publish', [AdminEventController::class, 'publish'])->name('events.publish');

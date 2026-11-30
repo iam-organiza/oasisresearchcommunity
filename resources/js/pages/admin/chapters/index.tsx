@@ -1,11 +1,171 @@
-import { Head, Link } from '@inertiajs/react';
-import { ArrowRight } from 'lucide-react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { ArrowRight, ExternalLink, UserRoundCog } from 'lucide-react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import Heading from '@/components/heading';
+import { Field, selectClass } from '@/components/membership/form-bits';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
-import { index } from '@/routes/admin/chapters';
+import { coordinator as saveCoordinator, index } from '@/routes/admin/chapters';
 import { index as register } from '@/routes/admin/members';
 
-type State = { id: number; name: string; members: number; applicants: number };
+type State = {
+    id: number;
+    name: string;
+    members: number;
+    applicants: number;
+    coordinator: { id: number; name: string; current: boolean } | null;
+    public_url: string;
+};
+
+type Candidate = {
+    id: number;
+    name: string;
+    number: string | null;
+    state_id: number | null;
+    chapter: string | null;
+};
+
+/** Choosing a state chapter's coordinator: a current member, the chapter's own listed first. */
+function CoordinatorDialog({
+    region,
+    candidates,
+    onClose,
+}: {
+    region: Region;
+    candidates: Candidate[];
+    onClose: () => void;
+}) {
+    const first = region.states[0];
+    const [stateId, setStateId] = useState(String(first?.id ?? ''));
+    const state = region.states.find((item) => String(item.id) === stateId);
+    const form = useForm({
+        membership_id: state?.coordinator ? String(state.coordinator.id) : '',
+    });
+    const local = candidates.filter((c) => String(c.state_id) === stateId);
+    const others = candidates.filter((c) => String(c.state_id) !== stateId);
+    const label = (c: Candidate) =>
+        `${c.name}${c.number ? `, ${c.number}` : ''}${c.chapter && String(c.state_id) !== stateId ? ` (${c.chapter})` : ''}`;
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((data) => ({
+            membership_id:
+                data.membership_id === '' ? null : Number(data.membership_id),
+        }));
+        form.post(saveCoordinator.url(Number(stateId)), {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-lg">
+                <form onSubmit={submit} className="grid gap-5">
+                    <DialogHeader>
+                        <DialogTitle>Chapter coordinator</DialogTitle>
+                        <DialogDescription>
+                            A current member. Their name shows on the public
+                            chapter page while their membership is current.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Field id="coordinator-state" label="Chapter">
+                        <select
+                            id="coordinator-state"
+                            className={selectClass}
+                            value={stateId}
+                            onChange={(e) => {
+                                setStateId(e.target.value);
+                                const next = region.states.find(
+                                    (item) =>
+                                        String(item.id) === e.target.value,
+                                );
+                                form.setData(
+                                    'membership_id',
+                                    next?.coordinator
+                                        ? String(next.coordinator.id)
+                                        : '',
+                                );
+                                form.clearErrors();
+                            }}
+                        >
+                            {region.states.map((item) => (
+                                <option key={item.id} value={item.id}>
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field
+                        id="coordinator-member"
+                        label="Coordinator"
+                        hint={
+                            candidates.length === 0
+                                ? 'There are no current members to choose from yet.'
+                                : undefined
+                        }
+                        error={form.errors.membership_id}
+                    >
+                        <select
+                            id="coordinator-member"
+                            className={selectClass}
+                            value={form.data.membership_id}
+                            onChange={(e) =>
+                                form.setData('membership_id', e.target.value)
+                            }
+                            aria-invalid={!!form.errors.membership_id}
+                        >
+                            <option value="">No coordinator</option>
+                            {local.length > 0 && (
+                                <optgroup
+                                    label={`In ${state?.name ?? 'this chapter'}`}
+                                >
+                                    {local.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {label(c)}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            )}
+                            {others.length > 0 && (
+                                <optgroup label="Other chapters">
+                                    {others.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {label(c)}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            )}
+                        </select>
+                    </Field>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={onClose}
+                        >
+                            Cancel
+                        </Button>
+                        <Button type="submit" disabled={form.processing}>
+                            {form.processing && <Spinner />}
+                            Save
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
 
 type Region = {
     id: number;
@@ -21,12 +181,19 @@ const plural = (value: number, one: string, many: string) =>
     `${value} ${value === 1 ? one : many}`;
 
 /** One regional chapter: its totals, its state chapters busiest first, and its register. */
-function RegionCard({ region }: { region: Region }) {
+function RegionCard({
+    region,
+    candidates,
+}: {
+    region: Region;
+    candidates: Candidate[];
+}) {
+    const [choosing, setChoosing] = useState(false);
     const busy = region.states.filter(
-        (state) => state.members + state.applicants > 0,
+        (state) => state.members + state.applicants > 0 || state.coordinator,
     );
     const quiet = region.states.filter(
-        (state) => state.members + state.applicants === 0,
+        (state) => state.members + state.applicants === 0 && !state.coordinator,
     );
 
     return (
@@ -80,7 +247,36 @@ function RegionCard({ region }: { region: Region }) {
                                 scope="row"
                                 className="px-5 py-2 text-left font-medium"
                             >
-                                {state.name}
+                                <a
+                                    href={state.public_url}
+                                    target="_blank"
+                                    rel="noopener"
+                                    className="inline-flex items-center gap-1 underline decoration-border underline-offset-4 hover:decoration-current"
+                                >
+                                    {state.name}
+                                    <ExternalLink
+                                        className="size-3 shrink-0"
+                                        aria-hidden
+                                    />
+                                    <span className="sr-only">
+                                        {' '}
+                                        (public page, opens in a new tab)
+                                    </span>
+                                </a>
+                                {state.coordinator && (
+                                    <span
+                                        className={cn(
+                                            'block text-xs font-normal',
+                                            state.coordinator.current
+                                                ? 'text-muted-foreground'
+                                                : 'text-destructive-foreground',
+                                        )}
+                                    >
+                                        Coordinator: {state.coordinator.name}
+                                        {!state.coordinator.current &&
+                                            ' (not current, so not shown publicly)'}
+                                    </span>
+                                )}
                             </th>
                             <td className="w-20 px-2 py-2 text-right">
                                 <span className="font-semibold">
@@ -103,7 +299,7 @@ function RegionCard({ region }: { region: Region }) {
                 </p>
             )}
 
-            <div className="mt-auto border-t border-border px-5 py-3">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-5 py-3">
                 <Link
                     href={register.url({ query: { region: region.id } })}
                     className="group inline-flex items-center gap-1 text-sm font-semibold underline decoration-border underline-offset-4 hover:decoration-current"
@@ -114,12 +310,35 @@ function RegionCard({ region }: { region: Region }) {
                         className="size-4 transition-transform group-hover:translate-x-0.5"
                     />
                 </Link>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setChoosing(true)}
+                    aria-label={`Coordinators in ${region.name}`}
+                >
+                    <UserRoundCog />
+                    Coordinators
+                </Button>
             </div>
+            {choosing && (
+                <CoordinatorDialog
+                    region={region}
+                    candidates={candidates}
+                    onClose={() => setChoosing(false)}
+                />
+            )}
         </li>
     );
 }
 
-export default function ChaptersIndex({ regions }: { regions: Region[] }) {
+export default function ChaptersIndex({
+    regions,
+    candidates,
+}: {
+    regions: Region[];
+    candidates: Candidate[];
+}) {
     const states = regions.reduce(
         (total, region) => total + region.states.length,
         0,
@@ -169,7 +388,11 @@ export default function ChaptersIndex({ regions }: { regions: Region[] }) {
 
                 <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-5">
                     {regions.map((region) => (
-                        <RegionCard key={region.id} region={region} />
+                        <RegionCard
+                            key={region.id}
+                            region={region}
+                            candidates={candidates}
+                        />
                     ))}
                 </ul>
             </div>

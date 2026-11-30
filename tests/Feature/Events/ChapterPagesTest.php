@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature\Events;
+
+use App\Account\Account;
+use App\Enums\Account\PaymentMethod;
+use App\Enums\Events\EventStatus;
+use App\Enums\Membership\Grade;
+use App\Enums\UserRole;
+use App\Models\Event;
+use App\Models\Membership;
+use App\Models\ResearchProfile;
+use App\Models\State;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+/**
+ * Chapter pages (phase 3, P3-4).
+ */
+class ChapterPagesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private State $state;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Notification::fake();
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00', 'Africa/Lagos'));
+        $this->state = State::query()->where('slug', 'lagos')->firstOrFail();
+    }
+
+    private function member(string $first, string $last, bool $listed = true, ?State $state = null): Membership
+    {
+        $user = User::factory()->create(['first_name' => $first, 'last_name' => $last]);
+        $membership = Membership::query()->create([
+            'user_id' => $user->id,
+            'number' => Membership::nextNumber(Grade::Member, 2026),
+            'grade' => Grade::Member,
+            'grade_since' => today()->toDateString(),
+            'joined_on' => today()->toDateString(),
+        ]);
+        $membership->forceFill(['state_id' => ($state ?? $this->state)->id])->save();
+        $induction = Account::addInductionFee($membership, null);
+        Account::recordPayment($induction, $induction->amount, PaymentMethod::BankTransfer, CarbonImmutable::now(), null);
+        ResearchProfile::query()->updateOrCreate(['user_id' => $user->id], ['listed' => $listed, 'show_details' => false, 'share_cv' => false]);
+
+        return $membership->refresh();
+    }
+
+    private function staff(): User
+    {
+        $user = User::factory()->create();
+        $user->forceFill(['role' => UserRole::Registrar])->save();
+
+        return $user;
+    }
+
+    public function test_the_public_sees_chapters_counts_coordinator_and_local_events_but_not_members(): void
+    {
+        $coordinator = $this->member('Ngozi', 'Eze');
+        $this->member('Bola', 'Ade', listed: false);
+        $this->state->forceFill(['coordinator_id' => $coordinator->id])->save();
+
+        $event = new Event([
+            'title' => 'Lagos research meet-up', 'kind' => 'workshop', 'format' => 'in_person', 'access' => 'open',
+            'summary' => 'Meet local researchers.', 'starts_at' => '2027-01-20 10:00', 'ends_at' => '2027-01-20 13:00',
+            'venue' => 'Yaba', 'state_id' => $this->state->id, 'member_price' => 0, 'public_price' => 0, 'cpd_hours' => 0,
+        ]);
+        $event->forceFill(['slug' => 'lagos-research-meet-up-jan-2027', 'status' => EventStatus::Published, 'published_at' => now()])->save();
+
+        $this->get(route('chapters.index'))->assertOk()
+            ->assertSee('South West')->assertSee('Lagos')->assertSee('2 members')->assertSee('Coordinator: Ngozi Eze');
+
+        $this->get(route('chapters.show', 'lagos'))->assertOk()
+            ->assertSee('Lagos chapter')->assertSee('Ngozi Eze')->assertSee('Lagos research meet-up')
+            ->assertSee('Current members can see who else is in this chapter.')
+            ->assertDontSee('Bola Ade');
+        $this->get(route('events.show', $event->slug))->assertSee('Lagos chapter');
+        $this->get(route('chapters.show', 'atlantis'))->assertNotFound();
+    }
+
+    public function test_current_members_see_only_members_listed_in_the_directory(): void
+    {
+        $listed = $this->member('Ngozi', 'Eze');
+        $this->member('Bola', 'Ade', listed: false);
+        $this->member('Kemi', 'Okafor', state: State::query()->where('slug', 'oyo')->firstOrFail());
+
+        $this->actingAs($listed->user)->get(route('chapters.show', 'lagos'))->assertOk()
+            ->assertSee('Ngozi Eze')->assertDontSee('Bola Ade')->assertDontSee('Kemi Okafor')
+            ->assertSee(route('members.index', ['chapter' => $this->state->id]), false);
+
+        // A signed-in person who is not a current member sees no list.
+        $this->actingAs(User::factory()->create())->get(route('chapters.show', 'lagos'))
+            ->assertSee('Current members can see who else is in this chapter.')->assertDontSee('Ngozi Eze');
+    }
+
+    public function test_a_coordinator_shows_only_while_current(): void
+    {
+        $coordinator = $this->member('Ngozi', 'Eze');
+        $this->state->forceFill(['coordinator_id' => $coordinator->id])->save();
+        $coordinator->forceFill(['lapsed_at' => now()])->save();
+
+        $this->get(route('chapters.show', 'lagos'))->assertSee('Not yet appointed')->assertDontSee('Ngozi Eze');
+    }
+
+    public function test_staff_choose_a_current_member_as_coordinator(): void
+    {
+        $staff = $this->staff();
+        $member = $this->member('Ngozi', 'Eze');
+        $notCurrent = Membership::query()->create([
+            'user_id' => User::factory()->create()->id, 'number' => 'X-1', 'grade' => Grade::Member,
+            'grade_since' => today()->toDateString(), 'joined_on' => today()->toDateString(),
+        ]);
+
+        $this->actingAs($staff)->get(route('admin.chapters.index'))->assertInertia(fn (Assert $page) => $page
+            ->component('admin/chapters/index')
+            ->has('candidates', 1)
+            ->where('candidates.0.name', 'Ngozi Eze'));
+
+        $this->actingAs($staff)->post(route('admin.chapters.coordinator', $this->state), ['membership_id' => $notCurrent->id])
+            ->assertSessionHasErrors('membership_id');
+        $this->actingAs($staff)->post(route('admin.chapters.coordinator', $this->state), ['membership_id' => $member->id])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($member->id, $this->state->refresh()->coordinator_id);
+
+        $this->actingAs($staff)->post(route('admin.chapters.coordinator', $this->state), ['membership_id' => null]);
+        $this->assertNull($this->state->refresh()->coordinator_id);
+
+        $this->actingAs($member->user)->post(route('admin.chapters.coordinator', $this->state), ['membership_id' => $member->id])->assertForbidden();
+    }
+}

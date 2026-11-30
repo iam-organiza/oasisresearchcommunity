@@ -10,6 +10,9 @@
             <p class="mt-5 text-body01 text-brand-navy/75">
                 Workshops, webinars and the three induction events every new member attends. Members pay the member price, and each event says how many CPD hours it counts for.
             </p>
+            <p class="mt-3 text-body01 text-brand-navy/75">
+                Looking for events near you? <a href="{{ route('chapters.index') }}" class="font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">Find your chapter</a>.
+            </p>
         </div>
     </section>
 
