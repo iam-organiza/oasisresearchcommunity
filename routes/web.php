@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\MemberRegisterController;
 use App\Http\Controllers\Admin\OpportunityController as AdminOpportunityController;
 use App\Http\Controllers\Admin\PostController;
 use App\Http\Controllers\Admin\RegistrarController;
+use App\Http\Controllers\Admin\ServiceRequestController as AdminServiceRequestController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\UpgradeRequestController as AdminUpgradeRequestController;
 use App\Http\Controllers\Admin\Website\HistoryController as WebsiteHistoryController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\Membership\OpportunitySuggestionController;
 use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
+use App\Http\Controllers\Membership\ServiceRequestController;
 use App\Http\Controllers\Membership\UpgradeRequestController;
 use App\Http\Controllers\Site\ChapterController as SiteChapterController;
 use App\Http\Controllers\Site\EventCertificateController;
@@ -174,6 +176,11 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::post('events/{event}/registrations/{registration}/attendance', [AdminEventRegistrationController::class, 'attendance'])->name('events.attendance');
         Route::post('events/{event}/attendance', [AdminEventRegistrationController::class, 'attendEveryone'])->name('events.attendance.everyone');
 
+        Route::get('service-requests', [AdminServiceRequestController::class, 'index'])->name('service-requests.index');
+        Route::get('service-requests/{serviceRequest}', [AdminServiceRequestController::class, 'show'])->name('service-requests.show');
+        Route::post('service-requests/{serviceRequest}/quote', [AdminServiceRequestController::class, 'quote'])->name('service-requests.quote');
+        Route::post('service-requests/{serviceRequest}/decline', [AdminServiceRequestController::class, 'decline'])->name('service-requests.decline');
+        Route::post('service-requests/{serviceRequest}/complete', [AdminServiceRequestController::class, 'complete'])->name('service-requests.complete');
         Route::get('upgrade-requests', [AdminUpgradeRequestController::class, 'index'])->name('upgrade-requests.index');
         Route::get('upgrade-requests/{upgradeRequest}', [AdminUpgradeRequestController::class, 'show'])->name('upgrade-requests.show');
         Route::post('upgrade-requests/{upgradeRequest}/decision', [AdminUpgradeRequestController::class, 'decide'])->name('upgrade-requests.decide');
@@ -246,6 +253,11 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::get('events', [MyEventsController::class, 'index'])->name('events');
     Route::delete('events/{registration}', [MyEventsController::class, 'withdraw'])->name('events.withdraw');
     Route::get('events/{registration}/certificate', [MyEventsController::class, 'certificate'])->name('events.certificate');
+
+    Route::get('services', [ServiceRequestController::class, 'index'])->name('services.index');
+    Route::post('services', [ServiceRequestController::class, 'store'])->middleware('throttle:10,1')->name('services.store');
+    Route::post('services/{serviceRequest}/accept', [ServiceRequestController::class, 'accept'])->middleware('throttle:10,1')->name('services.accept');
+    Route::post('services/{serviceRequest}/withdraw', [ServiceRequestController::class, 'withdraw'])->name('services.withdraw');
 
     Route::get('posts', [MemberPostController::class, 'index'])->name('posts.index');
     Route::get('posts/create', [MemberPostController::class, 'create'])->name('posts.create');

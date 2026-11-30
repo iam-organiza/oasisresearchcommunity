@@ -14,6 +14,7 @@ enum ChargeKind: string
     case Upgrade = 'upgrade';
     case Postage = 'postage';
     case Event = 'event';
+    case Service = 'service';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum ChargeKind: string
             self::Upgrade => 'Upgrade',
             self::Postage => 'Induction pack postage',
             self::Event => 'Event fee',
+            self::Service => 'Service fee',
         };
     }
 }

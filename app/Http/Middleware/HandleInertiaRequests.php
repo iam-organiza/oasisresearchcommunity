@@ -5,9 +5,11 @@ namespace App\Http\Middleware;
 use App\Enums\CommentStatus;
 use App\Enums\MemberPostStatus;
 use App\Enums\Opportunities\OpportunityStatus;
+use App\Enums\Services\RequestStatus;
 use App\Models\MemberPost;
 use App\Models\Opportunity;
 use App\Models\PostComment;
+use App\Models\ServiceRequest;
 use App\Models\UpgradeRequest;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -59,6 +61,10 @@ class HandleInertiaRequests extends Middleware
                 // Active and not lapsed: the member directory is theirs.
                 'isCurrentMember' => (bool) $request->user()?->membership()->whereNotNull('activated_at')->whereNull('lapsed_at')->exists(),
             ],
+            // Service requests waiting for a quote (phase 4, P4-3).
+            'pendingServiceRequests' => fn () => $request->user()?->role->canManageMembers()
+                ? ServiceRequest::query()->where('status', RequestStatus::Sent->value)->count()
+                : null,
             // Upgrade requests waiting for the Registrar, for the count beside "Upgrade requests".
             'pendingUpgrades' => fn () => $request->user()?->role->canManageMembers()
                 ? UpgradeRequest::query()->where('status', 'pending')->count()

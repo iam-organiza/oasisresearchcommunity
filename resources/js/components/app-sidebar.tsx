@@ -17,6 +17,7 @@ import {
     FilePen,
     FileText,
     Globe,
+    Handshake,
     GraduationCap,
     Map,
     MessageSquare,
@@ -55,6 +56,7 @@ import { index as inductionPacks } from '@/routes/admin/packs';
 import { index as comments } from '@/routes/admin/comments';
 import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
+import { index as serviceRequests } from '@/routes/admin/service-requests';
 import { index as upgradeRequests } from '@/routes/admin/upgrade-requests';
 import { index as memberDirectory } from '@/routes/members';
 import { index as memberPosts } from '@/routes/admin/member-posts';
@@ -69,6 +71,7 @@ import {
 } from '@/routes/membership';
 import { suggest as suggestOpportunity } from '@/routes/membership/opportunities';
 import { index as myPosts } from '@/routes/membership/posts';
+import { index as myServices } from '@/routes/membership/services';
 import { index as staff } from '@/routes/admin/staff';
 import {
     edit as websiteSection,
@@ -171,6 +174,11 @@ const currentMemberNavItems: NavItem[] = [
         icon: PenLine,
     },
     {
+        title: 'Services',
+        href: myServices(),
+        icon: Handshake,
+    },
+    {
         title: 'Suggest an opportunity',
         href: suggestOpportunity(),
         icon: Lightbulb,
@@ -211,6 +219,11 @@ const membershipNavItems: NavItem[] = [
         title: 'Upgrade requests',
         href: upgradeRequests(),
         icon: CircleArrowUp,
+    },
+    {
+        title: 'Service requests',
+        href: serviceRequests(),
+        icon: Handshake,
     },
     {
         title: 'Induction packs',
@@ -273,12 +286,14 @@ export function AppSidebar() {
         pendingUpgrades,
         pendingSuggestions,
         pendingMemberPosts,
+        pendingServiceRequests,
     } = usePage<{
         auth: Auth;
         pendingComments: number | null;
         pendingUpgrades: number | null;
         pendingSuggestions: number | null;
         pendingMemberPosts: number | null;
+        pendingServiceRequests: number | null;
     }>().props;
     // Each role sees only its own areas, staff work first and their own account last;
     // labels appear once there is more than one group.
@@ -290,7 +305,9 @@ export function AppSidebar() {
             items: membersOnly(membershipNavItems).map((item) =>
                 item.title === 'Upgrade requests'
                     ? { ...item, badge: pendingUpgrades ?? 0 }
-                    : item,
+                    : item.title === 'Service requests'
+                      ? { ...item, badge: pendingServiceRequests ?? 0 }
+                      : item,
             ),
         },
         { label: 'Exam', items: membersOnly(examNavItems) },

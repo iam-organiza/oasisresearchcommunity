@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One fee on a person's account: an exam fee, an induction fee or a year's
@@ -94,6 +95,16 @@ class Charge extends Model
     }
 
     /**
+     * The service request a service fee is for (phase 4, P4-3).
+     *
+     * @return HasOne<ServiceRequest, $this>
+     */
+    public function serviceRequest(): HasOne
+    {
+        return $this->hasOne(ServiceRequest::class);
+    }
+
+    /**
      * Every payment, voided ones included, oldest first.
      *
      * @return HasMany<Payment, $this>
@@ -112,6 +123,7 @@ class Charge extends Model
             ChargeKind::Exam => 'Exam fee',
             ChargeKind::Postage => 'Induction pack postage',
             ChargeKind::Event => 'Event: '.($this->event->title ?? 'registration'),
+            ChargeKind::Service => 'Service: '.($this->serviceRequest?->service->label() ?? 'request').($this->serviceRequest ? ' ('.$this->serviceRequest->reference().')' : ''),
         };
     }
 
