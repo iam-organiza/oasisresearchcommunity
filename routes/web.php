@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\FeaturedMemberController;
 use App\Http\Controllers\Admin\FeeController;
 use App\Http\Controllers\Admin\InductionPackController;
 use App\Http\Controllers\Admin\MemberRegisterController;
+use App\Http\Controllers\Admin\OpportunityController as AdminOpportunityController;
 use App\Http\Controllers\Admin\PostController;
 use App\Http\Controllers\Admin\RegistrarController;
 use App\Http\Controllers\Admin\StaffController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\Membership\EventController as MyEventsController;
 use App\Http\Controllers\Membership\ExamController;
 use App\Http\Controllers\Membership\InductionController;
 use App\Http\Controllers\Membership\MembershipController;
+use App\Http\Controllers\Membership\OpportunitySuggestionController;
 use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
@@ -41,6 +43,7 @@ use App\Http\Controllers\Site\EventController as SiteEventController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
 use App\Http\Controllers\Site\LegalPageController;
+use App\Http\Controllers\Site\OpportunityController as SiteOpportunityController;
 use App\Http\Controllers\Site\VerifyMemberController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +54,10 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
 Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
 Route::get('events/{slug}', [SiteEventController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('events.show');
+// The opportunities board (phase 4, P4-1).
+Route::get('opportunities', [SiteOpportunityController::class, 'index'])->name('opportunities.index');
+Route::get('opportunities/{slug}', [SiteOpportunityController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('opportunities.show');
+Route::get('opportunities/{slug}/sign-in', [SiteOpportunityController::class, 'signIn'])->where('slug', '[a-z0-9-]+')->middleware(['auth', 'verified'])->name('opportunities.sign-in');
 // Chapter pages (phase 3, P3-4).
 Route::get('chapters', [SiteChapterController::class, 'index'])->name('chapters.index');
 Route::get('chapters/{slug}', [SiteChapterController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('chapters.show');
@@ -116,6 +123,11 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::resource('featured-members', FeaturedMemberController::class)->except('show');
         Route::patch('featured-members/{featured_member}/move', [FeaturedMemberController::class, 'move'])->name('featured-members.move');
         Route::patch('featured-members/{featured_member}/visibility', [FeaturedMemberController::class, 'visibility'])->name('featured-members.visibility');
+
+        Route::resource('opportunities', AdminOpportunityController::class)->except('show');
+        Route::post('opportunities/{opportunity}/publish', [AdminOpportunityController::class, 'publish'])->name('opportunities.publish');
+        Route::post('opportunities/{opportunity}/unpublish', [AdminOpportunityController::class, 'unpublish'])->name('opportunities.unpublish');
+        Route::post('opportunities/{opportunity}/decline', [AdminOpportunityController::class, 'decline'])->name('opportunities.decline');
 
         Route::get('comments', [CommentController::class, 'index'])->name('comments.index');
         Route::patch('comments/{comment}', [CommentController::class, 'update'])->name('comments.update');
@@ -227,6 +239,9 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::get('events', [MyEventsController::class, 'index'])->name('events');
     Route::delete('events/{registration}', [MyEventsController::class, 'withdraw'])->name('events.withdraw');
     Route::get('events/{registration}/certificate', [MyEventsController::class, 'certificate'])->name('events.certificate');
+
+    Route::get('opportunities/suggest', [OpportunitySuggestionController::class, 'show'])->name('opportunities.suggest');
+    Route::post('opportunities/suggest', [OpportunitySuggestionController::class, 'store'])->middleware('throttle:10,1')->name('opportunities.suggest.store');
 
     Route::get('cpd', [CpdController::class, 'index'])->name('cpd');
     Route::post('cpd', [CpdController::class, 'store'])->middleware('throttle:30,1')->name('cpd.store');
