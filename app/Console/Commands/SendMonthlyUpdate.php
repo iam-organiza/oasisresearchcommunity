@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Membership\MembershipMail;
+use App\Models\Opportunity;
 use App\Models\Post;
 use App\Models\User;
 use App\Notifications\Account\MonthlyUpdate;
@@ -26,6 +27,13 @@ class SendMonthlyUpdate extends Command
             ->limit(5)
             ->get(['id', 'title', 'slug', 'excerpt', 'published_at', 'created_at']);
 
+        // New on the opportunities board in the last month and still open (phase 4, P4-1).
+        $opportunities = Opportunity::query()->open()
+            ->where('published_at', '>=', now()->subMonth())
+            ->orderBy('closes_on')
+            ->limit(5)
+            ->get();
+
         $sent = 0;
         User::query()
             ->whereHas('membership')
@@ -33,8 +41,8 @@ class SendMonthlyUpdate extends Command
             ->whereNotNull('email_verified_at')
             ->with('membership')
             ->orderBy('id')
-            ->each(function (User $user) use ($posts, &$sent) {
-                MembershipMail::send($user, new MonthlyUpdate($posts));
+            ->each(function (User $user) use ($posts, $opportunities, &$sent) {
+                MembershipMail::send($user, new MonthlyUpdate($posts, $opportunities));
                 $sent++;
             });
 

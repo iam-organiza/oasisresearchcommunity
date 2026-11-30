@@ -5,6 +5,7 @@ namespace App\Notifications\Account;
 use App\Account\AccountStatement;
 use App\Account\Subscriptions;
 use App\Models\Membership;
+use App\Models\Opportunity;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -22,8 +23,9 @@ class MonthlyUpdate extends Notification
 {
     /**
      * @param  Collection<int, Post>  $posts
+     * @param  Collection<int, Opportunity>|null  $opportunities  new on the board and still open
      */
-    public function __construct(public Collection $posts) {}
+    public function __construct(public Collection $posts, public ?Collection $opportunities = null) {}
 
     /**
      * @return list<string>
@@ -50,6 +52,7 @@ class MonthlyUpdate extends Notification
                 'owed' => $totals['owed'],
                 'dueNow' => $totals['due_now'],
                 'posts' => $this->posts,
+                'opportunities' => $this->opportunities ?? collect(),
                 'month' => now()->format('F'),
                 'unsubscribeUrl' => URL::signedRoute('newsletter.unsubscribe', ['user' => $notifiable->id]),
             ]);

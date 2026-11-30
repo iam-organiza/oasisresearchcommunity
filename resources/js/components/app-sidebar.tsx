@@ -7,9 +7,11 @@ import {
     CircleUserRound,
     BookOpen,
     Banknote,
+    Briefcase,
     BookUser,
     Inbox,
     Library,
+    Lightbulb,
     ListChecks,
     LayoutDashboard,
     FileText,
@@ -53,6 +55,7 @@ import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
 import { index as upgradeRequests } from '@/routes/admin/upgrade-requests';
 import { index as memberDirectory } from '@/routes/members';
+import { index as adminOpportunities } from '@/routes/admin/opportunities';
 import { index as posts } from '@/routes/admin/posts';
 import {
     account,
@@ -61,6 +64,7 @@ import {
     profile as researchProfile,
     show as membership,
 } from '@/routes/membership';
+import { suggest as suggestOpportunity } from '@/routes/membership/opportunities';
 import { index as staff } from '@/routes/admin/staff';
 import {
     edit as websiteSection,
@@ -78,6 +82,11 @@ const contentNavItems: NavItem[] = [
         title: 'Comments',
         href: comments(),
         icon: MessageSquare,
+    },
+    {
+        title: 'Opportunities',
+        href: adminOpportunities(),
+        icon: Briefcase,
     },
 ];
 
@@ -146,6 +155,11 @@ const currentMemberNavItems: NavItem[] = [
         title: 'Member directory',
         href: memberDirectory(),
         icon: Users,
+    },
+    {
+        title: 'Suggest an opportunity',
+        href: suggestOpportunity(),
+        icon: Lightbulb,
     },
 ];
 
@@ -239,11 +253,13 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
-    const { auth, pendingComments, pendingUpgrades } = usePage<{
-        auth: Auth;
-        pendingComments: number | null;
-        pendingUpgrades: number | null;
-    }>().props;
+    const { auth, pendingComments, pendingUpgrades, pendingSuggestions } =
+        usePage<{
+            auth: Auth;
+            pendingComments: number | null;
+            pendingUpgrades: number | null;
+            pendingSuggestions: number | null;
+        }>().props;
     // Each role sees only its own areas, staff work first and their own account last;
     // labels appear once there is more than one group.
     const membersOnly = (items: NavItem[]) =>
@@ -265,7 +281,9 @@ export function AppSidebar() {
                 ? contentNavItems.map((item) =>
                       item.title === 'Comments'
                           ? { ...item, badge: pendingComments ?? 0 }
-                          : item,
+                          : item.title === 'Opportunities'
+                            ? { ...item, badge: pendingSuggestions ?? 0 }
+                            : item,
                   )
                 : [],
         },

@@ -77,6 +77,23 @@ Here is your {{ $month }} update from OASIS Research Community.
 </table>
 @endif
 
+@if ($opportunities->isNotEmpty())
+## New opportunities
+
+<table class="post-list" width="100%" cellpadding="0" cellspacing="0" role="presentation">
+@foreach ($opportunities as $opportunity)
+<tr>
+<td class="post-item">
+<p class="post-title"><a href="{{ route('opportunities.show', $opportunity->slug) }}">{{ $opportunity->title }}</a></p>
+<p class="post-excerpt">{{ $opportunity->kind->label() }} from {{ $opportunity->organisation }}{{ $opportunity->members_only ? ', for members' : '' }}. Closes {{ $opportunity->closes_on->format('j F Y') }}.</p>
+</td>
+</tr>
+@endforeach
+</table>
+
+[See all open opportunities]({{ route('opportunities.index') }})
+@endif
+
 <x-slot:subcopy>
 You get this email once a month as a member. [Stop these monthly emails]({{ $unsubscribeUrl }}). You will still get receipts and reminders about your subscription.
 </x-slot:subcopy>

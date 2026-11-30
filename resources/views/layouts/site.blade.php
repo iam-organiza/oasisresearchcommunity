@@ -16,6 +16,7 @@
         'Knowledge Base' => route('knowledge-base'),
         'Events' => route('events.index'),
         'Chapters' => route('chapters.index'),
+        'Opportunities' => route('opportunities.index'),
         'About Us' => route('home').'#about-us',
         'Contact Us' => route('home').'#contact-us',
     ];
@@ -69,9 +70,9 @@
                 --}}
                 <nav aria-label="Main" class="hidden items-center gap-1 xl:flex">
                     @foreach ($nav as $label => $url)
-                        {{-- No room for a ninth link at 1280px: Chapters is in the phone menu, the footer and on Events. --}}
-                        @continue($label === 'Chapters')
-                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')) || ($label === 'Events' && request()->routeIs('events.*')) || ($label === 'Chapters' && request()->routeIs('chapters.*')))
+                        {{-- No room for more links at 1280px: Chapters and Opportunities are in the phone menu, the footer and linked from other pages. --}}
+                        @continue(in_array($label, ['Chapters', 'Opportunities'], true))
+                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')) || ($label === 'Events' && request()->routeIs('events.*')) || ($label === 'Chapters' && request()->routeIs('chapters.*')) || ($label === 'Opportunities' && request()->routeIs('opportunities.*')))
                         <a href="{{ $url }}" data-nav-link @if ($current) aria-current="page" data-current @endif class="rounded-control px-3 py-2 text-caption01 font-semibold whitespace-nowrap transition-colors hover:bg-brand-sheet/60 data-current:bg-brand-sheet data-current:shadow-page">{{ $label }}</a>
                     @endforeach
                 </nav>
@@ -93,8 +94,8 @@
                         <div class="absolute inset-x-0 top-full mt-2 max-h-[calc(100svh-6rem)] overflow-y-auto rounded-card bg-brand-sheet p-5 shadow-page ring-1 ring-brand-line transition duration-200 starting:-translate-y-2 starting:opacity-0 sm:p-7">
                             <nav aria-label="Main">
                                 <ul class="divide-y divide-brand-line border-b border-brand-line">
-                                    @foreach (['Home', 'Knowledge Base', 'Events', 'Chapters'] as $label)
-                                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')) || ($label === 'Events' && request()->routeIs('events.*')) || ($label === 'Chapters' && request()->routeIs('chapters.*')))
+                                    @foreach (['Home', 'Knowledge Base', 'Events', 'Chapters', 'Opportunities'] as $label)
+                                        @php($current = ($label === 'Home' && request()->routeIs('home')) || ($label === 'Knowledge Base' && request()->routeIs('knowledge-base', 'posts.*')) || ($label === 'Events' && request()->routeIs('events.*')) || ($label === 'Chapters' && request()->routeIs('chapters.*')) || ($label === 'Opportunities' && request()->routeIs('opportunities.*')))
                                         <li>
                                             <a href="{{ $nav[$label] }}" @if ($current) aria-current="page" @endif class="flex items-center gap-4 py-4 font-display text-heading02 font-black hover:text-brand-crimson-strong">
                                                 {{ $label }}
