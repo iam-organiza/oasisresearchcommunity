@@ -5,6 +5,7 @@ namespace App\Account;
 use App\Enums\Account\ChargeKind;
 use App\Enums\Account\PaymentMethod;
 use App\Enums\Account\WaiverType;
+use App\Membership\EventRegistrations;
 use App\Membership\MembershipMail;
 use App\Models\AccountEvent;
 use App\Models\Charge;
@@ -223,6 +224,9 @@ final class Account
      */
     public static function refreshMembership(User $user): void
     {
+        // Event places follow their fees (phase 3, P3-2), member or not.
+        EventRegistrations::sync($user);
+
         $membership = $user->membership()->first();
         if (! $membership) {
             return;

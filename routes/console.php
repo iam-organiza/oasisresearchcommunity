@@ -28,3 +28,6 @@ Schedule::command('membership:newsletter')->monthlyOn(25, '09:00');
 
 // Exam attempts whose time ran out with the candidate away.
 Schedule::command('exam:close-expired')->everyFiveMinutes();
+
+// The day before an event, to people with a confirmed place (phase 3, P3-2).
+Schedule::command('events:remind')->dailyAt('08:00');

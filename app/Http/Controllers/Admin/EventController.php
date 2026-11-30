@@ -6,7 +6,9 @@ use App\Enums\Events\EventAccess;
 use App\Enums\Events\EventFormat;
 use App\Enums\Events\EventKind;
 use App\Enums\Events\EventStatus;
+use App\Enums\Events\RegistrationStatus;
 use App\Http\Controllers\Controller;
+use App\Membership\EventRegistrations;
 use App\Models\Event;
 use App\Models\State;
 use Carbon\CarbonImmutable;
@@ -31,6 +33,7 @@ class EventController extends Controller
 
         $events = $this->tab($show)
             ->with('state')
+            ->withCount(['registrations as placed' => fn ($query) => $query->where('status', RegistrationStatus::Confirmed->value)])
             ->orderBy('starts_at', $show === 'past' ? 'desc' : 'asc')
             ->paginate(25)
             ->withQueryString()
@@ -43,7 +46,10 @@ class EventController extends Controller
                 'price' => $event->priceLabel(),
                 'access' => $event->access->label(),
                 'status' => $event->status->value,
+                'placed' => (int) $event->getAttribute('placed'),
+                'capacity' => $event->capacity,
                 'edit_url' => route('admin.events.edit', $event),
+                'registrations_url' => route('admin.events.registrations', $event),
                 'public_url' => $event->status === EventStatus::Draft ? null : route('events.show', $event->slug),
             ]);
 
@@ -100,6 +106,9 @@ class EventController extends Controller
                 'cancel_reason' => $event->cancel_reason,
                 'cancelled_on' => $event->cancelled_at?->format('j M Y'),
                 'public_url' => $event->status === EventStatus::Draft ? null : route('events.show', $event->slug),
+                'placed' => $event->placesTaken(),
+                'awaiting' => $event->registrations()->where('status', RegistrationStatus::AwaitingPayment->value)->count(),
+                'registrations_url' => route('admin.events.registrations', $event),
             ],
         ]);
     }
@@ -141,7 +150,11 @@ class EventController extends Controller
         )['cancel_reason'];
 
         $event->forceFill(['status' => EventStatus::Cancelled, 'cancelled_at' => now(), 'cancel_reason' => $reason])->save();
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cancelled. The event page now says so, with your reason.']);
+        $placed = $event->registrations()->where('status', RegistrationStatus::Confirmed->value)->count();
+        EventRegistrations::eventCancelled($event, $request->user());
+        Inertia::flash('toast', ['type' => 'success', 'message' => $placed > 0
+            ? "Cancelled. We emailed the {$placed} ".($placed === 1 ? 'person' : 'people').' with a place; refund anyone who paid from their account.'
+            : 'Cancelled. The event page now says so, with your reason.']);
 
         return to_route('admin.events.edit', $event);
     }

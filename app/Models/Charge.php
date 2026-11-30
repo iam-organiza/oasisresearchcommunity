@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property int $user_id
  * @property int|null $membership_id
+ * @property int|null $event_id
  * @property ChargeKind $kind
  * @property int|null $year
  * @property CarbonImmutable|null $due_on
@@ -83,6 +84,16 @@ class Charge extends Model
     }
 
     /**
+     * The event a registration fee is for (phase 3, P3-2).
+     *
+     * @return BelongsTo<Event, $this>
+     */
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class);
+    }
+
+    /**
      * Every payment, voided ones included, oldest first.
      *
      * @return HasMany<Payment, $this>
@@ -100,6 +111,7 @@ class Charge extends Model
             ChargeKind::Induction => $this->grade ? "Induction fee, {$this->grade->label()}" : 'Induction fee',
             ChargeKind::Exam => 'Exam fee',
             ChargeKind::Postage => 'Induction pack postage',
+            ChargeKind::Event => 'Event: '.($this->event->title ?? 'registration'),
         };
     }
 

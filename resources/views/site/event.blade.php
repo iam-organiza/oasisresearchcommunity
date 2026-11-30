@@ -59,8 +59,8 @@
                         <div class="grid gap-1 p-5 sm:px-7">
                             <dt class="text-caption01 font-semibold text-brand-navy/70">Where</dt>
                             <dd class="font-semibold">{{ $event->placeLabel() }}</dd>
-                            @if ($event->format->value !== 'in_person')
-                                <dd class="text-caption01 text-brand-navy/70">The online link goes to people who register.</dd>
+                            @if ($event->hasOnlinePart())
+                                <dd class="text-caption01 text-brand-navy/70">The online link goes to people with a confirmed place.</dd>
                             @endif
                         </div>
                         <div class="grid gap-1 p-5 sm:px-7">
@@ -85,9 +85,59 @@
                         @endif
                     </dl>
                     @if (! $event->isCancelled() && ! $event->isOver())
-                        <div class="bg-brand-navy p-5 text-white sm:px-7">
-                            <p class="font-semibold">Registration opens on this page soon.</p>
-                            <p class="mt-1 text-caption01 text-white/80">Questions: <a href="mailto:{{ config('oasis.support_email') }}" class="underline underline-offset-4">{{ config('oasis.support_email') }}</a></p>
+                        <div id="register" class="scroll-mt-28 bg-brand-navy p-5 text-white sm:px-7">
+                            @switch($booking['state'])
+                                @case('confirmed')
+                                    <p class="font-display text-heading03 font-black">Your place is confirmed</p>
+                                    <p class="mt-1 text-white/80">The details{{ $event->hasOnlinePart() ? ' and the online link' : '' }} are on My events.</p>
+                                    <a href="{{ route('membership.events') }}" class="btn btn-light mt-4 min-h-12 max-sm:w-full">Open My events</a>
+                                    @break
+                                @case('awaiting')
+                                    <p class="font-display text-heading03 font-black">You are registered</p>
+                                    <p class="mt-1 text-white/80">Pay the {{ $booking['price'] }} to confirm your place. Places go to people who have paid.</p>
+                                    <a href="{{ route('membership.account') }}" class="btn btn-light mt-4 min-h-12 max-sm:w-full">Pay {{ $booking['price'] }}</a>
+                                    @break
+                                @case('closed')
+                                    <p class="font-semibold">Registration has closed.</p>
+                                    @break
+                                @case('refused')
+                                    <p class="font-semibold">{{ $booking['reason'] }}</p>
+                                    @if ($event->access->value === 'members' && $booking['places_left'] !== 0)
+                                        <p class="mt-1 text-caption01 text-white/80">See <a href="{{ route('membership.show') }}" class="underline underline-offset-4">My membership</a> for where yours stands.</p>
+                                    @endif
+                                    @break
+                                @case('guest')
+                                    @if ($booking['places_left'] === 0)
+                                        <p class="font-semibold">This event is fully booked.</p>
+                                    @else
+                                        <p class="font-display text-heading03 font-black">Register for this event</p>
+                                        <p class="mt-1 text-white/80">Sign in to register{{ $event->access->value === 'members' ? '. This event is for current members.' : '. Members pay the member price.' }}</p>
+                                        <a href="{{ route('events.register.start', $event->slug) }}" class="btn btn-light mt-4 min-h-12 max-sm:w-full">Sign in to register</a>
+                                        @if ($event->access->value === 'open')
+                                            <p class="mt-3 text-caption01 text-white/80">New here? <a href="{{ route('register') }}" class="underline underline-offset-4">Create an account</a>, then come back to this page.</p>
+                                        @endif
+                                    @endif
+                                    @break
+                                @default
+                                    <p class="font-display text-heading03 font-black">Register for this event</p>
+                                    <p class="mt-1 text-white/80">
+                                        {{ $booking['price'] === 'Free' ? 'It is free.' : 'Your price: '.$booking['price'].($booking['member'] ? ' (member price).' : '.') }}
+                                        @if ($booking['price'] !== 'Free')
+                                            Your place is confirmed once you pay, online or by bank transfer.
+                                        @endif
+                                    </p>
+                                    <form method="POST" action="{{ route('events.register', $event->slug) }}" class="mt-4">
+                                        @csrf
+                                        <button type="submit" class="btn btn-light min-h-12 max-sm:w-full">{{ $booking['price'] === 'Free' ? 'Register' : 'Register and pay '.$booking['price'] }}</button>
+                                    </form>
+                            @endswitch
+                            @error('register')
+                                <p role="alert" class="mt-3 font-semibold text-white">{{ $message }}</p>
+                            @enderror
+                            @if ($booking['places_left'] !== null && $booking['places_left'] > 0 && in_array($booking['state'], ['guest', 'can'], true))
+                                <p class="mt-3 text-caption01 text-white/80">{{ number_format($booking['places_left']) }} {{ $booking['places_left'] === 1 ? 'place' : 'places' }} left</p>
+                            @endif
+                            <p class="mt-3 text-caption01 text-white/80">Questions: <a href="mailto:{{ config('oasis.support_email') }}" class="underline underline-offset-4">{{ config('oasis.support_email') }}</a></p>
                         </div>
                     @endif
                 </div>

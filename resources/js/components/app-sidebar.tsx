@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import {
     BadgeCheck,
+    CalendarCheck,
     CalendarDays,
     CircleArrowUp,
     CircleUserRound,
@@ -54,6 +55,7 @@ import { index as memberDirectory } from '@/routes/members';
 import { index as posts } from '@/routes/admin/posts';
 import {
     account,
+    events as myEvents,
     profile as researchProfile,
     show as membership,
 } from '@/routes/membership';
@@ -128,6 +130,11 @@ const accountNavItems: NavItem[] = [
         title: 'Fees and payments',
         href: account(),
         icon: ReceiptText,
+    },
+    {
+        title: 'My events',
+        href: myEvents(),
+        icon: CalendarCheck,
     },
 ];
 
