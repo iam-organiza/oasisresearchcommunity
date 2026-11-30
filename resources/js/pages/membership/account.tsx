@@ -579,7 +579,7 @@ function HowToPay({
         },
         {
             title: 'Paying in parts',
-            body: 'Exam and induction fees are paid in one go. A yearly subscription can be paid in parts whenever you like, or on a plan of 2, 4 or 10 set parts.',
+            body: 'Exam, induction and event fees are paid in one go. A yearly subscription can be paid in parts whenever you like, or on a plan of 2, 4 or 10 set parts.',
         },
     ];
 

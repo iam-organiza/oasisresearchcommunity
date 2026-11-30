@@ -48,11 +48,22 @@ type EventData = {
     cancel_reason: string | null;
     cancelled_on: string | null;
     public_url: string | null;
+    placed: number;
+    awaiting: number;
+    registrations_url: string;
 };
 
 type Values = Omit<
     EventData,
-    'id' | 'status' | 'over' | 'cancel_reason' | 'cancelled_on' | 'public_url'
+    | 'id'
+    | 'status'
+    | 'over'
+    | 'cancel_reason'
+    | 'cancelled_on'
+    | 'public_url'
+    | 'placed'
+    | 'awaiting'
+    | 'registrations_url'
 >;
 
 const ACCESS: Option[] = [
@@ -119,7 +130,9 @@ function StatusPanel({ event }: { event: EventData }) {
             await confirm({
                 title: `Cancel ${event.title}?`,
                 description:
-                    'The public page says it is cancelled, with your reason. This cannot be undone.',
+                    event.placed > 0
+                        ? `The public page says it is cancelled, with your reason. The ${event.placed} ${event.placed === 1 ? 'person' : 'people'} with a place get an email; you refund anyone who paid. This cannot be undone.`
+                        : 'The public page says it is cancelled, with your reason. This cannot be undone.',
                 confirmLabel: 'Cancel event',
                 cancelLabel: 'Keep it',
                 tone: 'danger',
@@ -154,6 +167,26 @@ function StatusPanel({ event }: { event: EventData }) {
                     </p>
                 )}
             </div>
+
+            {event.status !== 'draft' && (
+                <div>
+                    <p className="text-sm text-muted-foreground">
+                        Registrations
+                    </p>
+                    <p className="font-semibold">
+                        {event.placed} confirmed
+                        {event.capacity !== '' && ` of ${event.capacity}`}
+                        {event.awaiting > 0 &&
+                            `, ${event.awaiting} waiting to pay`}
+                    </p>
+                    <Link
+                        href={event.registrations_url}
+                        className="mt-1 inline-flex w-fit text-sm font-semibold underline underline-offset-4"
+                    >
+                        See who registered
+                    </Link>
+                </div>
+            )}
 
             {event.public_url && (
                 <a

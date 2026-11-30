@@ -72,6 +72,9 @@ final class OnlineCheckout
         if ($charge->isCancelled() || $charge->balance() === 0) {
             throw ValidationException::withMessages(['amount' => 'Nothing is left to pay on this charge.']);
         }
+        if ($charge->kind === ChargeKind::Event && $charge->event?->placesLeft() === 0) {
+            throw ValidationException::withMessages(['amount' => 'This event is now fully booked, so it cannot be paid for. Withdraw from My events.']);
+        }
         if ($charge->kind !== ChargeKind::Subscription && $amount !== $charge->balance()) {
             throw ValidationException::withMessages(['amount' => 'The '.strtolower($charge->kind->label()).' is paid in one go.']);
         }

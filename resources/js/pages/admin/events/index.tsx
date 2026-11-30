@@ -14,6 +14,8 @@ type Row = {
     price: string;
     access: string;
     status: string;
+    placed: number;
+    capacity: number | null;
     edit_url: string;
     public_url: string | null;
 };
@@ -125,6 +127,19 @@ export default function EventsIndex({
                                             <span className="text-sm text-muted-foreground">
                                                 {row.price}. {row.access}.
                                             </span>
+                                            {row.status !== 'draft' && (
+                                                <span className="text-sm font-semibold">
+                                                    {row.placed}
+                                                    {row.capacity !== null
+                                                        ? ` of ${row.capacity}`
+                                                        : ''}{' '}
+                                                    {row.placed === 1 &&
+                                                    row.capacity === null
+                                                        ? 'place'
+                                                        : 'places'}{' '}
+                                                    confirmed
+                                                </span>
+                                            )}
                                         </span>
                                         <ChevronRight
                                             className="size-4 shrink-0 text-muted-foreground"

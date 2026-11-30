@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -73,6 +74,37 @@ class Event extends Model
     public function state(): BelongsTo
     {
         return $this->belongsTo(State::class);
+    }
+
+    /**
+     * @return HasMany<EventRegistration, $this>
+     */
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(EventRegistration::class);
+    }
+
+    /** Confirmed places taken: a paid place counts once it is paid. */
+    public function placesTaken(): int
+    {
+        return $this->registrations()->where('status', 'confirmed')->count();
+    }
+
+    /** Places still free, or null when there is no limit. */
+    public function placesLeft(): ?int
+    {
+        return $this->capacity === null ? null : max(0, $this->capacity - $this->placesTaken());
+    }
+
+    /** Registration is open from publishing until the event starts. */
+    public function isOpenForRegistration(): bool
+    {
+        return $this->isPublished() && $this->starts_at->isFuture();
+    }
+
+    public function hasOnlinePart(): bool
+    {
+        return $this->format !== EventFormat::InPerson;
     }
 
     /**

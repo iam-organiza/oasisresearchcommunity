@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\ApplicationReviewController;
 use App\Http\Controllers\Admin\ChapterController;
 use App\Http\Controllers\Admin\CommentController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
+use App\Http\Controllers\Admin\EventRegistrationController as AdminEventRegistrationController;
 use App\Http\Controllers\Admin\Exam\PrepMaterialController;
 use App\Http\Controllers\Admin\Exam\QuestionController;
 use App\Http\Controllers\Admin\FeaturedMemberController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Membership\ApplicationController;
 use App\Http\Controllers\Membership\ApplicationDocumentController;
 use App\Http\Controllers\Membership\CertificateController;
 use App\Http\Controllers\Membership\DirectoryController;
+use App\Http\Controllers\Membership\EventController as MyEventsController;
 use App\Http\Controllers\Membership\ExamController;
 use App\Http\Controllers\Membership\InductionController;
 use App\Http\Controllers\Membership\MembershipController;
@@ -46,6 +48,11 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
 Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
 Route::get('events/{slug}', [SiteEventController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('events.show');
+// Registering needs an account (phase 3, P3-2); the GET carries signed-out visitors through sign-in.
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('events/{slug}/register', [SiteEventController::class, 'startRegistration'])->where('slug', '[a-z0-9-]+')->name('events.register.start');
+    Route::post('events/{slug}/register', [SiteEventController::class, 'register'])->where('slug', '[a-z0-9-]+')->middleware('throttle:10,1')->name('events.register');
+});
 Route::get('posts', [KnowledgeBaseController::class, 'index'])->name('posts.index');
 Route::get('knowledge-base/{slug}', [KnowledgeBaseController::class, 'show'])->name('posts.show');
 Route::post('knowledge-base/{slug}/comments', [KnowledgeBaseController::class, 'storeComment'])
@@ -135,6 +142,7 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::resource('events', AdminEventController::class)->except('show');
         Route::post('events/{event}/publish', [AdminEventController::class, 'publish'])->name('events.publish');
         Route::post('events/{event}/cancel', [AdminEventController::class, 'cancel'])->name('events.cancel');
+        Route::get('events/{event}/registrations', [AdminEventRegistrationController::class, 'index'])->name('events.registrations');
 
         Route::get('upgrade-requests', [AdminUpgradeRequestController::class, 'index'])->name('upgrade-requests.index');
         Route::get('upgrade-requests/{upgradeRequest}', [AdminUpgradeRequestController::class, 'show'])->name('upgrade-requests.show');
@@ -204,6 +212,9 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::get('documents/{document}', [ApplicationDocumentController::class, 'show'])->name('documents.show');
 
     Route::put('induction', [InductionController::class, 'update'])->name('induction');
+
+    Route::get('events', [MyEventsController::class, 'index'])->name('events');
+    Route::delete('events/{registration}', [MyEventsController::class, 'withdraw'])->name('events.withdraw');
 
     Route::get('exam', [ExamController::class, 'show'])->name('exam');
     Route::post('exam/start', [ExamController::class, 'start'])->name('exam.start');
