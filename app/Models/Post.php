@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -105,6 +106,29 @@ class Post extends Model
     public function tags(): BelongsToMany
     {
         return $this->belongsToMany(Tag::class);
+    }
+
+    /**
+     * The member's own post this was published from (phase 4, P4-2).
+     *
+     * @return HasOne<MemberPost, $this>
+     */
+    public function memberPost(): HasOne
+    {
+        return $this->hasOne(MemberPost::class);
+    }
+
+    /**
+     * The writer's grade, for the byline of a post a member wrote; null for
+     * posts written by staff.
+     */
+    public function writerGrade(): ?string
+    {
+        if ($this->memberPost === null) {
+            return null;
+        }
+
+        return $this->author?->membership?->grade->label();
     }
 
     /**

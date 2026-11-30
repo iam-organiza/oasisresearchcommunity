@@ -12,6 +12,9 @@
                 <h1 class="font-display text-hero02 font-black">Knowledge Base</h1>
                 <p class="mt-6 max-w-2xl text-body01 text-brand-navy/75">{{ $kb['knowledge-base.intro']['intro'] }}</p>
                 <p class="mt-3 max-w-2xl text-body01 text-brand-navy/75">Looking for funding or work? See the <a href="{{ route('opportunities.index') }}" class="font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">opportunities board</a>.</p>
+                @if (auth()->user() && \App\Membership\MemberPosts::canWrite(auth()->user()))
+                    <p class="mt-3 max-w-2xl text-body01 text-brand-navy/75">As a member, you can <a href="{{ route('membership.posts.create') }}" class="font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">write for the Knowledge Base</a>.</p>
+                @endif
             </div>
             <form action="{{ route('posts.index') }}" method="get" role="search" class="lg:col-span-5">
                 <label for="kb-search" class="text-caption01 font-semibold">Search the Knowledge Base</label>

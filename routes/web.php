@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\Exam\QuestionController;
 use App\Http\Controllers\Admin\FeaturedMemberController;
 use App\Http\Controllers\Admin\FeeController;
 use App\Http\Controllers\Admin\InductionPackController;
+use App\Http\Controllers\Admin\MemberPostController as AdminMemberPostController;
 use App\Http\Controllers\Admin\MemberRegisterController;
 use App\Http\Controllers\Admin\OpportunityController as AdminOpportunityController;
 use App\Http\Controllers\Admin\PostController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\Membership\DirectoryController;
 use App\Http\Controllers\Membership\EventController as MyEventsController;
 use App\Http\Controllers\Membership\ExamController;
 use App\Http\Controllers\Membership\InductionController;
+use App\Http\Controllers\Membership\MemberPostController;
 use App\Http\Controllers\Membership\MembershipController;
 use App\Http\Controllers\Membership\OpportunitySuggestionController;
 use App\Http\Controllers\Membership\RefereeController;
@@ -128,6 +130,11 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::post('opportunities/{opportunity}/publish', [AdminOpportunityController::class, 'publish'])->name('opportunities.publish');
         Route::post('opportunities/{opportunity}/unpublish', [AdminOpportunityController::class, 'unpublish'])->name('opportunities.unpublish');
         Route::post('opportunities/{opportunity}/decline', [AdminOpportunityController::class, 'decline'])->name('opportunities.decline');
+
+        Route::get('member-posts', [AdminMemberPostController::class, 'index'])->name('member-posts.index');
+        Route::get('member-posts/{memberPost}', [AdminMemberPostController::class, 'show'])->name('member-posts.show');
+        Route::post('member-posts/{memberPost}/publish', [AdminMemberPostController::class, 'publish'])->name('member-posts.publish');
+        Route::post('member-posts/{memberPost}/decision', [AdminMemberPostController::class, 'decide'])->name('member-posts.decide');
 
         Route::get('comments', [CommentController::class, 'index'])->name('comments.index');
         Route::patch('comments/{comment}', [CommentController::class, 'update'])->name('comments.update');
@@ -239,6 +246,15 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::get('events', [MyEventsController::class, 'index'])->name('events');
     Route::delete('events/{registration}', [MyEventsController::class, 'withdraw'])->name('events.withdraw');
     Route::get('events/{registration}/certificate', [MyEventsController::class, 'certificate'])->name('events.certificate');
+
+    Route::get('posts', [MemberPostController::class, 'index'])->name('posts.index');
+    Route::get('posts/create', [MemberPostController::class, 'create'])->name('posts.create');
+    Route::post('posts', [MemberPostController::class, 'store'])->middleware('throttle:30,1')->name('posts.store');
+    Route::post('posts/images', [MemberPostController::class, 'image'])->middleware('throttle:20,1')->name('posts.image');
+    Route::get('posts/{post}/edit', [MemberPostController::class, 'edit'])->name('posts.edit');
+    Route::put('posts/{post}', [MemberPostController::class, 'update'])->middleware('throttle:30,1')->name('posts.update');
+    Route::post('posts/{post}/take-back', [MemberPostController::class, 'takeBack'])->name('posts.take-back');
+    Route::delete('posts/{post}', [MemberPostController::class, 'destroy'])->name('posts.destroy');
 
     Route::get('opportunities/suggest', [OpportunitySuggestionController::class, 'show'])->name('opportunities.suggest');
     Route::post('opportunities/suggest', [OpportunitySuggestionController::class, 'store'])->middleware('throttle:10,1')->name('opportunities.suggest.store');

@@ -56,7 +56,7 @@
             @endif
             <h1 @class(['font-display text-heading01 font-black text-balance', 'mt-3' => $post->category, 'mt-10' => ! $post->category])>{{ $post->title }}</h1>
             <p class="mt-6 text-body01 text-brand-navy/75">
-                By <span class="font-semibold text-brand-navy">{{ $post->author_name }}</span>,
+                By <span class="font-semibold text-brand-navy">{{ $post->author_name }}</span>@if ($grade = $post->writerGrade())<span class="sr-only"> (</span><span class="ml-1.5 inline-block rounded-full bg-brand-navy px-2 py-0.5 align-middle text-xs font-semibold text-white">{{ $grade }}</span><span class="sr-only">)</span>@endif,
                 <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j F Y') }}</time>@if ($post->reading_time), {{ $post->reading_time }} min read @endif
             </p>
         </div>

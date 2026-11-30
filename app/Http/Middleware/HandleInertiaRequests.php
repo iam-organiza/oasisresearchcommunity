@@ -3,7 +3,9 @@
 namespace App\Http\Middleware;
 
 use App\Enums\CommentStatus;
+use App\Enums\MemberPostStatus;
 use App\Enums\Opportunities\OpportunityStatus;
+use App\Models\MemberPost;
 use App\Models\Opportunity;
 use App\Models\PostComment;
 use App\Models\UpgradeRequest;
@@ -64,6 +66,10 @@ class HandleInertiaRequests extends Middleware
             // Comments waiting for a decision, for the count beside "Comments" in the sidebar.
             'pendingComments' => fn () => $request->user()?->role->canManageContent()
                 ? PostComment::query()->where('status', CommentStatus::Pending)->count()
+                : null,
+            // Members' posts waiting for the editors (phase 4, P4-2).
+            'pendingMemberPosts' => fn () => $request->user()?->role->canManageContent()
+                ? MemberPost::query()->where('status', MemberPostStatus::Submitted->value)->count()
                 : null,
             // Members' opportunity suggestions waiting for the editors (phase 4, P4-1).
             'pendingSuggestions' => fn () => $request->user()?->role->canManageContent()
