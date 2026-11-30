@@ -25,6 +25,7 @@ use App\Http\Controllers\Admin\Website\SectionController as WebsiteSectionContro
 use App\Http\Controllers\Membership\ApplicationController;
 use App\Http\Controllers\Membership\ApplicationDocumentController;
 use App\Http\Controllers\Membership\CertificateController;
+use App\Http\Controllers\Membership\CpdController;
 use App\Http\Controllers\Membership\DirectoryController;
 use App\Http\Controllers\Membership\EventController as MyEventsController;
 use App\Http\Controllers\Membership\ExamController;
@@ -34,6 +35,7 @@ use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
 use App\Http\Controllers\Membership\UpgradeRequestController;
+use App\Http\Controllers\Site\EventCertificateController;
 use App\Http\Controllers\Site\EventController as SiteEventController;
 use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
@@ -48,6 +50,8 @@ Route::get('/', HomeController::class)->name('home');
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
 Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
 Route::get('events/{slug}', [SiteEventController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('events.show');
+// The public check for an attendance certificate, from its QR code (phase 3, P3-3).
+Route::get('events/certificates/{code}', [EventCertificateController::class, 'check'])->where('code', '[A-Za-z0-9]{10}')->middleware('throttle:60,1')->name('events.certificates.check');
 // Registering needs an account (phase 3, P3-2); the GET carries signed-out visitors through sign-in.
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('events/{slug}/register', [SiteEventController::class, 'startRegistration'])->where('slug', '[a-z0-9-]+')->name('events.register.start');
@@ -143,6 +147,8 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::post('events/{event}/publish', [AdminEventController::class, 'publish'])->name('events.publish');
         Route::post('events/{event}/cancel', [AdminEventController::class, 'cancel'])->name('events.cancel');
         Route::get('events/{event}/registrations', [AdminEventRegistrationController::class, 'index'])->name('events.registrations');
+        Route::post('events/{event}/registrations/{registration}/attendance', [AdminEventRegistrationController::class, 'attendance'])->name('events.attendance');
+        Route::post('events/{event}/attendance', [AdminEventRegistrationController::class, 'attendEveryone'])->name('events.attendance.everyone');
 
         Route::get('upgrade-requests', [AdminUpgradeRequestController::class, 'index'])->name('upgrade-requests.index');
         Route::get('upgrade-requests/{upgradeRequest}', [AdminUpgradeRequestController::class, 'show'])->name('upgrade-requests.show');
@@ -215,6 +221,12 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
 
     Route::get('events', [MyEventsController::class, 'index'])->name('events');
     Route::delete('events/{registration}', [MyEventsController::class, 'withdraw'])->name('events.withdraw');
+    Route::get('events/{registration}/certificate', [MyEventsController::class, 'certificate'])->name('events.certificate');
+
+    Route::get('cpd', [CpdController::class, 'index'])->name('cpd');
+    Route::post('cpd', [CpdController::class, 'store'])->middleware('throttle:30,1')->name('cpd.store');
+    Route::put('cpd/{entry}', [CpdController::class, 'update'])->middleware('throttle:30,1')->name('cpd.update');
+    Route::delete('cpd/{entry}', [CpdController::class, 'destroy'])->name('cpd.destroy');
 
     Route::get('exam', [ExamController::class, 'show'])->name('exam');
     Route::post('exam/start', [ExamController::class, 'start'])->name('exam.start');

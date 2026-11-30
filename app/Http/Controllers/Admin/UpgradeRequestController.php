@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Account\Upgrades;
 use App\Enums\Membership\Grade;
 use App\Http\Controllers\Controller;
+use App\Membership\CpdRecord;
 use App\Membership\UpgradeRequests;
 use App\Models\MemberPublication;
 use App\Models\UpgradeRequest;
@@ -100,6 +101,16 @@ class UpgradeRequestController extends Controller
                     'link' => $publication->link,
                 ]),
             ] : null,
+            // Their CPD record, to weigh beside the request (phase 3, P3-3; no fixed minimum).
+            'cpd' => (function () use ($upgradeRequest) {
+                $items = CpdRecord::items($upgradeRequest->user);
+
+                return [
+                    'years' => CpdRecord::byYear($items),
+                    'items' => $items->take(30)->values(),
+                    'more' => max(0, $items->count() - 30),
+                ];
+            })(),
             // The grades it can be approved at, with today's price for each.
             'options' => $upgradeRequest->isPending() ? collect(Upgrades::higherGrades($membership))->reverse()->values()->map(fn (Grade $grade) => [
                 'value' => $grade->value,

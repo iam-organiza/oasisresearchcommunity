@@ -22,6 +22,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property RegistrationStatus $status
  * @property CarbonImmutable|null $confirmed_at
  * @property CarbonImmutable|null $withdrawn_at
+ * @property CarbonImmutable|null $attended_at
+ * @property int|null $attendance_marked_by
+ * @property string|null $certificate_code
  * @property CarbonImmutable|null $reminded_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
@@ -43,6 +46,7 @@ class EventRegistration extends Model
             'confirmed_at' => 'datetime',
             'withdrawn_at' => 'datetime',
             'reminded_at' => 'datetime',
+            'attended_at' => 'datetime',
         ];
     }
 
@@ -78,6 +82,17 @@ class EventRegistration extends Model
     public function isAwaitingPayment(): bool
     {
         return $this->status === RegistrationStatus::AwaitingPayment;
+    }
+
+    public function hasAttended(): bool
+    {
+        return $this->attended_at !== null;
+    }
+
+    /** The public check for the attendance certificate, once attended. */
+    public function certificateCheckUrl(): ?string
+    {
+        return $this->hasAttended() && $this->certificate_code !== null ? route('events.certificates.check', $this->certificate_code) : null;
     }
 
     public function priceLabel(): string

@@ -14,6 +14,7 @@ import {
     LayoutDashboard,
     FileText,
     Globe,
+    GraduationCap,
     Map,
     MessageSquare,
     Package,
@@ -55,6 +56,7 @@ import { index as memberDirectory } from '@/routes/members';
 import { index as posts } from '@/routes/admin/posts';
 import {
     account,
+    cpd as myCpd,
     events as myEvents,
     profile as researchProfile,
     show as membership,
@@ -153,6 +155,11 @@ const memberNavItems: NavItem[] = [
         title: 'Research profile',
         href: researchProfile(),
         icon: CircleUserRound,
+    },
+    {
+        title: 'My CPD',
+        href: myCpd(),
+        icon: GraduationCap,
     },
 ];
 

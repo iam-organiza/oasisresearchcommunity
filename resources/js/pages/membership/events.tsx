@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ExternalLink } from 'lucide-react';
+import { Award, ExternalLink } from 'lucide-react';
 import { useConfirm } from '@/components/confirm-dialog';
 import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,8 @@ type Registration = {
     online_link: string | null;
     has_online_part: boolean;
     url: string;
+    attended: boolean;
+    certificate_url: string | null;
 };
 
 function DateLeaf({ day, month }: { day: string; month: string }) {
@@ -97,11 +99,13 @@ function EventCard({ registration }: { registration: Registration }) {
                                 : 'bg-emerald-100 text-emerald-950 dark:bg-emerald-400/20 dark:text-emerald-100',
                         )}
                     >
-                        {registration.over
-                            ? awaiting
-                                ? 'Not paid'
-                                : 'You had a place'
-                            : registration.status_label}
+                        {registration.attended
+                            ? 'You attended'
+                            : registration.over
+                              ? awaiting
+                                  ? 'Not paid'
+                                  : 'You had a place'
+                              : registration.status_label}
                     </p>
                 )}
 
@@ -111,6 +115,16 @@ function EventCard({ registration }: { registration: Registration }) {
                         ` (${registration.rate.toLowerCase()})`}
                     {registration.cpd && `. ${registration.cpd}`}
                 </p>
+
+                {registration.certificate_url && (
+                    <a
+                        href={registration.certificate_url}
+                        className="inline-flex w-fit items-center gap-1.5 font-semibold underline underline-offset-4"
+                    >
+                        <Award className="size-4 shrink-0" aria-hidden />
+                        Attendance certificate
+                    </a>
+                )}
 
                 {registration.online_link !== null &&
                     (registration.online_link !== '' ? (
