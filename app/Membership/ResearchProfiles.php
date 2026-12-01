@@ -31,9 +31,10 @@ final class ResearchProfiles
     public static function seed(User $user, ?Membership $membership = null): ResearchProfile
     {
         $membership ??= $user->membership()->first();
+        // The admitted application for a member; otherwise the one they are working on (2026-12-01).
         $application = $membership?->membership_application_id
             ? MembershipApplication::query()->with('publications')->find($membership->membership_application_id)
-            : null;
+            : $user->latestApplication()->with('publications')->first();
 
         return DB::transaction(function () use ($user, $application): ResearchProfile {
             /** @var ResearchProfile|null $existing */

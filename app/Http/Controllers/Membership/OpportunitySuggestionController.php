@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Membership;
 use App\Enums\Opportunities\OpportunityKind;
 use App\Http\Controllers\Controller;
 use App\Membership\EventRegistrations;
-use App\Membership\LockedFeature;
 use App\Membership\Opportunities;
 use App\Models\Opportunity;
 use Illuminate\Http\RedirectResponse;
@@ -14,23 +13,25 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Current members suggest an opportunity for the board (phase 4, P4-1),
+ * Anyone signed in suggests an opportunity for the board (phase 4, P4-1; open to all since 2026-12-01),
  * and see what became of their suggestions.
  */
 class OpportunitySuggestionController extends Controller
 {
-    public function show(Request $request): Response|RedirectResponse
+    public function show(Request $request): Response
     {
-        if (! EventRegistrations::isCurrentMember($request->user())) {
-            return LockedFeature::render('suggest');
-        }
+        // Open to anyone signed in (2026-12-01): the editors check every suggestion anyway.
+        $member = EventRegistrations::isCurrentMember($request->user());
 
         return Inertia::render('membership/suggest-opportunity', [
             'kinds' => collect(OpportunityKind::options())->values(),
             'today' => today()->toDateString(),
             'board_url' => route('opportunities.index'),
             // What is open on the board, to warn about a link that is already there.
-            'open' => Opportunity::query()->open()->whereNotNull('apply_url')->get()
+            // A members-only listing's link is for members, so it is left out for anyone else.
+            'open' => Opportunity::query()->open()->whereNotNull('apply_url')
+                ->when(! $member, fn ($query) => $query->where('members_only', false))
+                ->get()
                 ->map(fn (Opportunity $item) => [
                     'key' => Opportunities::linkKey((string) $item->apply_url),
                     'title' => $item->title,

@@ -215,7 +215,9 @@ class AttendanceCpdTest extends TestCase
             ->assertSee('9.5 hours');
         $this->get(route('membership.cpd.statement', ['year' => 2025]))->assertOk()->assertSee('No activities on record for 2025.');
         $this->get(route('membership.cpd.statement', ['year' => 'all']))->assertOk()->assertSee('Every activity on record');
-        $this->actingAs(User::factory()->create())->get(route('membership.cpd.statement'))->assertRedirect(route('membership.cpd'));
+        // Not on the register: a statement with their name and no grade or number.
+        $reader = User::factory()->create(['first_name' => 'Kemi', 'last_name' => 'Adebayo']);
+        $this->actingAs($reader)->get(route('membership.cpd.statement'))->assertOk()->assertSee('Kemi Adebayo')->assertDontSee('OASIS/');
         $this->actingAs($member);
 
         // Only their own entries can be changed.
@@ -227,8 +229,11 @@ class AttendanceCpdTest extends TestCase
         $this->actingAs($member)->delete(route('membership.cpd.destroy', $entry))->assertRedirect(route('membership.cpd'));
         $this->assertSame(0, CpdEntry::query()->count());
 
-        // Not on the register: no CPD page.
-        $this->assertLocked($this->actingAs(User::factory()->create())->get(route('membership.cpd')), 'cpd');
+        // Open to anyone signed in since 2026-12-01: they keep a record too.
+        $this->actingAs($reader)->get(route('membership.cpd'))->assertOk()->assertInertia(fn (Assert $page) => $page->component('membership/cpd'));
+        $this->actingAs($reader)->post(route('membership.cpd.store'), ['title' => 'Research ethics course', 'activity_on' => '2026-11-20', 'hours' => '3'])
+            ->assertRedirect(route('membership.cpd'));
+        $this->assertSame(1, CpdEntry::query()->where('user_id', $reader->id)->count());
     }
 
     public function test_the_registrar_sees_the_cpd_record_on_an_upgrade_request(): void

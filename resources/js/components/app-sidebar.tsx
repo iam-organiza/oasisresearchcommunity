@@ -178,15 +178,10 @@ const currentMemberNavItems: NavItem[] = [
         href: myServices(),
         icon: Handshake,
     },
-    {
-        title: 'Suggest an opportunity',
-        href: suggestOpportunity(),
-        icon: Lightbulb,
-    },
 ];
 
-// Open once someone is on the register (phase 2); shown to everyone, locked until then.
-const memberNavItems: NavItem[] = [
+// Open to anyone signed in since 2026-12-01: their profile, CPD record and suggestions.
+const openNavItems: NavItem[] = [
     {
         title: 'Research profile',
         href: researchProfile(),
@@ -196,6 +191,11 @@ const memberNavItems: NavItem[] = [
         title: 'My CPD',
         href: myCpd(),
         icon: GraduationCap,
+    },
+    {
+        title: 'Suggest an opportunity',
+        href: suggestOpportunity(),
+        icon: Lightbulb,
     },
 ];
 
@@ -340,10 +340,7 @@ export function AppSidebar() {
             items: [
                 accountNavItems[0],
                 // Never hidden: locked until they qualify, and the page says what is needed.
-                ...memberNavItems.map((item) => ({
-                    ...item,
-                    locked: !auth.isMember,
-                })),
+                ...openNavItems,
                 ...currentMemberNavItems.map((item) => ({
                     ...item,
                     locked: !auth.isCurrentMember,
