@@ -2,9 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Membership\LockedFeature;
 use Closure;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -20,9 +20,8 @@ class EnsureCurrentMember
     public function handle(Request $request, Closure $next): Response
     {
         if ($request->user()?->membership()->whereNotNull('activated_at')->whereNull('lapsed_at')->exists() !== true) {
-            Inertia::flash('toast', ['type' => 'info', 'message' => 'The member directory is open to current members.']);
-
-            return to_route('membership.show');
+            // Shown, not hidden: what the directory offers and what they need first.
+            return LockedFeature::render('directory')->toResponse($request);
         }
 
         return $next($request);

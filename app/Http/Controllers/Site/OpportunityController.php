@@ -59,15 +59,20 @@ class OpportunityController extends Controller
 
     /**
      * The closing date as an all-day calendar reminder. Members-only ones
-     * only for current members; never once closed.
+     * only for current members (anyone else goes to the locked page); never
+     * once closed.
      */
     public function calendar(Request $request, string $slug): SymfonyResponse
     {
         $opportunity = Opportunity::query()->where('status', 'published')->where('slug', $slug)->firstOrFail();
         $isMember = $request->user() !== null && EventRegistrations::isCurrentMember($request->user());
-        abort_if($opportunity->isClosed() || ($opportunity->members_only && ! $isMember), 404);
+        abort_if($opportunity->isClosed(), 404);
 
         $url = route('opportunities.show', $opportunity->slug);
+        // Members-only: the page shows it locked, with what they need, rather than a dead end.
+        if ($opportunity->members_only && ! $isMember) {
+            return redirect($url);
+        }
 
         return CalendarFile::download([
             'uid' => 'opportunity-'.$opportunity->id,

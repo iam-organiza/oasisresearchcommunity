@@ -215,7 +215,7 @@ class AttendanceCpdTest extends TestCase
             ->assertSee('9.5 hours');
         $this->get(route('membership.cpd.statement', ['year' => 2025]))->assertOk()->assertSee('No activities on record for 2025.');
         $this->get(route('membership.cpd.statement', ['year' => 'all']))->assertOk()->assertSee('Every activity on record');
-        $this->actingAs(User::factory()->create())->get(route('membership.cpd.statement'))->assertRedirect(route('membership.show'));
+        $this->actingAs(User::factory()->create())->get(route('membership.cpd.statement'))->assertRedirect(route('membership.cpd'));
         $this->actingAs($member);
 
         // Only their own entries can be changed.
@@ -228,7 +228,7 @@ class AttendanceCpdTest extends TestCase
         $this->assertSame(0, CpdEntry::query()->count());
 
         // Not on the register: no CPD page.
-        $this->actingAs(User::factory()->create())->get(route('membership.cpd'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs(User::factory()->create())->get(route('membership.cpd')), 'cpd');
     }
 
     public function test_the_registrar_sees_the_cpd_record_on_an_upgrade_request(): void

@@ -161,7 +161,7 @@ const accountNavItems: NavItem[] = [
     },
 ];
 
-// For current members only (phase 2).
+// Current members' features (phase 2); shown to everyone, locked until they are current.
 const currentMemberNavItems: NavItem[] = [
     {
         title: 'Member directory',
@@ -185,7 +185,7 @@ const currentMemberNavItems: NavItem[] = [
     },
 ];
 
-// For people on the register only (phase 2).
+// Open once someone is on the register (phase 2); shown to everyone, locked until then.
 const memberNavItems: NavItem[] = [
     {
         title: 'Research profile',
@@ -339,8 +339,15 @@ export function AppSidebar() {
             label: 'My account',
             items: [
                 accountNavItems[0],
-                ...(auth.isMember ? memberNavItems : []),
-                ...(auth.isCurrentMember ? currentMemberNavItems : []),
+                // Never hidden: locked until they qualify, and the page says what is needed.
+                ...memberNavItems.map((item) => ({
+                    ...item,
+                    locked: !auth.isMember,
+                })),
+                ...currentMemberNavItems.map((item) => ({
+                    ...item,
+                    locked: !auth.isCurrentMember,
+                })),
                 ...accountNavItems.slice(1),
             ],
         },

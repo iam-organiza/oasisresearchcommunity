@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Lock } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import {
     SidebarGroup,
@@ -134,13 +134,27 @@ export function NavMain({
                             tooltip={{
                                 children: item.badge
                                     ? `${item.title} (${item.badge} waiting)`
-                                    : item.title,
+                                    : item.locked
+                                      ? `${item.title} (for members)`
+                                      : item.title,
                             }}
                             className={currentMark}
                         >
                             <Link href={item.href} prefetch>
                                 {item.icon && <item.icon />}
                                 <span>{item.title}</span>
+                                {item.locked && (
+                                    <>
+                                        <Lock
+                                            aria-hidden
+                                            className="ml-auto !size-3.5 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden"
+                                        />
+                                        <span className="sr-only">
+                                            {' '}
+                                            (for members)
+                                        </span>
+                                    </>
+                                )}
                             </Link>
                         </SidebarMenuButton>
                         {item.badge ? (

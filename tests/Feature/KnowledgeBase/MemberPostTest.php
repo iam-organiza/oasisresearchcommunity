@@ -217,7 +217,8 @@ class MemberPostTest extends TestCase
     public function test_only_current_members_write_and_only_their_own_posts(): void
     {
         $outsider = User::factory()->create();
-        $this->actingAs($outsider)->get(route('membership.posts.index'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs($outsider)->get(route('membership.posts.index')), 'posts');
+        $this->assertLocked($this->actingAs($outsider)->get(route('membership.posts.create')), 'posts');
         $this->actingAs($outsider)->post(route('membership.posts.store'), $this->form())->assertForbidden();
 
         $member = $this->member();

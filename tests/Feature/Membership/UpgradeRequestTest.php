@@ -139,7 +139,7 @@ class UpgradeRequestTest extends TestCase
         $this->actingAs($lapsed->user)->post(route('membership.upgrade.store'), $this->ask())
             ->assertSessionHasErrors(['grade' => 'You can ask to move up while you are a current member.']);
 
-        $this->actingAs(User::factory()->create())->get(route('membership.upgrade'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs(User::factory()->create())->get(route('membership.upgrade')), 'upgrade', 'Apply to join');
     }
 
     public function test_approving_offers_the_upgrade_at_the_usual_price(): void

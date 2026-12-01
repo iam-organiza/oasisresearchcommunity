@@ -6,6 +6,7 @@ use App\Enums\CommentStatus;
 use App\Enums\MemberPostStatus;
 use App\Enums\Opportunities\OpportunityStatus;
 use App\Enums\Services\RequestStatus;
+use App\Membership\MemberAccess;
 use App\Models\MemberPost;
 use App\Models\Opportunity;
 use App\Models\PostComment;
@@ -60,6 +61,8 @@ class HandleInertiaRequests extends Middleware
                 'isMember' => (bool) $request->user()?->membership()->exists(),
                 // Active and not lapsed: the member directory is theirs.
                 'isCurrentMember' => (bool) $request->user()?->membership()->whereNotNull('activated_at')->whereNull('lapsed_at')->exists(),
+                // What a non-member still needs, for the locked member pages and the sidebar locks.
+                'access' => fn () => $request->user() ? MemberAccess::for($request->user()) : null,
             ],
             // Service requests waiting for a quote (phase 4, P4-3).
             'pendingServiceRequests' => fn () => $request->user()?->role->canManageMembers()

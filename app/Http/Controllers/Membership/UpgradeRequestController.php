@@ -7,6 +7,7 @@ use App\Account\Upgrades;
 use App\Enums\Membership\Grade;
 use App\Http\Controllers\Controller;
 use App\Membership\CpdRecord;
+use App\Membership\LockedFeature;
 use App\Membership\UpgradeRequests;
 use App\Models\UpgradeRequest;
 use App\Models\UpgradeRequestDocument;
@@ -30,7 +31,7 @@ class UpgradeRequestController extends Controller
     {
         $membership = $request->user()->membership()->first();
         if ($membership === null) {
-            return to_route('membership.show');
+            return LockedFeature::render('upgrade');
         }
 
         $user = $request->user();
