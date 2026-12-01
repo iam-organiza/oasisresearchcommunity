@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Membership;
 
 use App\Enums\MemberPostStatus;
 use App\Http\Controllers\Controller;
+use App\Membership\LockedFeature;
 use App\Membership\MemberPosts;
 use App\Models\MemberPost;
 use App\Models\PostCategory;
@@ -159,14 +160,10 @@ class MemberPostController extends Controller
         abort_unless($post->user_id === $request->user()->id, 404);
     }
 
-    private function refuse(Request $request): ?RedirectResponse
+    /** The locked preview for someone who cannot write yet; null when they can. */
+    private function refuse(Request $request): ?Response
     {
-        if (MemberPosts::canWrite($request->user())) {
-            return null;
-        }
-        Inertia::flash('toast', ['type' => 'info', 'message' => 'Writing for the Knowledge Base is open to current members.']);
-
-        return to_route('membership.show');
+        return MemberPosts::canWrite($request->user()) ? null : LockedFeature::render('posts');
     }
 
     /**

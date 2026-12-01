@@ -220,7 +220,7 @@ class ServiceRequestTest extends TestCase
     public function test_only_current_members_ask_and_only_for_their_own_requests(): void
     {
         $outsider = User::factory()->create();
-        $this->actingAs($outsider)->get(route('membership.services.index'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs($outsider)->get(route('membership.services.index')), 'services');
         $this->actingAs($outsider)->post(route('membership.services.store'), ['service' => 'consulting', 'details' => self::DETAILS])
             ->assertSessionHasErrors('details');
 

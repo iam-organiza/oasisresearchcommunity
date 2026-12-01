@@ -171,7 +171,7 @@ class ResearchProfileTest extends TestCase
     {
         $applicant = User::factory()->create();
 
-        $this->actingAs($applicant)->get(route('membership.profile'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs($applicant)->get(route('membership.profile')), 'profile');
         $this->actingAs($applicant)->put(route('membership.profile.update'), $this->valid())->assertForbidden();
         $this->assertNull($applicant->researchProfile()->first());
 

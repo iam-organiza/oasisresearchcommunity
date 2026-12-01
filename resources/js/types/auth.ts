@@ -25,4 +25,17 @@ export type Auth = {
     isMember: boolean;
     /** Active and not lapsed: the member directory is open to them. */
     isCurrentMember: boolean;
+    /** What a non-member still needs before the member features open. */
+    access: MemberAccess | null;
+};
+
+export type MemberAccess = {
+    current: boolean;
+    /** On the register at any standing (CPD and the research profile open). */
+    has_record: boolean;
+    /** Has a membership number (the certificate and card open). */
+    has_number: boolean;
+    /** One sentence on what is still needed, or null for current members. */
+    need: string | null;
+    action: { label: string; url: string } | null;
 };

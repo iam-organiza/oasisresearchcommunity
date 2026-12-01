@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Membership;
 use App\Enums\Opportunities\OpportunityKind;
 use App\Http\Controllers\Controller;
 use App\Membership\EventRegistrations;
+use App\Membership\LockedFeature;
 use App\Membership\Opportunities;
 use App\Models\Opportunity;
 use Illuminate\Http\RedirectResponse;
@@ -21,9 +22,7 @@ class OpportunitySuggestionController extends Controller
     public function show(Request $request): Response|RedirectResponse
     {
         if (! EventRegistrations::isCurrentMember($request->user())) {
-            Inertia::flash('toast', ['type' => 'info', 'message' => 'Suggesting opportunities is open to current members.']);
-
-            return to_route('membership.show');
+            return LockedFeature::render('suggest');
         }
 
         return Inertia::render('membership/suggest-opportunity', [

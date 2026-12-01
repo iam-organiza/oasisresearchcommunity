@@ -293,7 +293,7 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::post('exam/attempts/{attempt}/finish', [ExamController::class, 'finish'])->name('exam.finish');
 });
 
-// The member directory (phase 2): signed-in current members only.
+// The member directory (phase 2): current members use it; anyone else signed in sees it locked, with what they need.
 Route::middleware(['auth', 'verified', 'current.member'])->prefix('members')->name('members.')->group(function () {
     Route::get('/', [DirectoryController::class, 'index'])->name('index');
     Route::get('{ref}', [DirectoryController::class, 'show'])->where('ref', '[A-Za-z0-9-]{8,64}')->name('show');

@@ -133,7 +133,7 @@ class OpportunityTest extends TestCase
         // Members-only: visitors get the gate and no reminder; members get both.
         $locked = $this->published(['title' => 'Members grant', 'members_only' => true]);
         $this->get(route('opportunities.show', $locked->slug))->assertSee('Sign in to see it')->assertSee('Join OASIS')->assertDontSee('Add the deadline');
-        $this->get(route('opportunities.calendar', $locked->slug))->assertNotFound();
+        $this->get(route('opportunities.calendar', $locked->slug))->assertRedirect(route('opportunities.show', $locked->slug));
         $this->actingAs($this->member())->get(route('opportunities.calendar', $locked->slug))->assertOk();
         auth()->logout();
 
@@ -272,7 +272,7 @@ class OpportunityTest extends TestCase
 
     public function test_only_current_members_suggest_and_they_cannot_set_members_only(): void
     {
-        $this->actingAs(User::factory()->create())->get(route('membership.opportunities.suggest'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs(User::factory()->create())->get(route('membership.opportunities.suggest')), 'suggest');
         $this->actingAs(User::factory()->create())->post(route('membership.opportunities.suggest.store'), $this->form())
             ->assertSessionHasErrors('title');
 

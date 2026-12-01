@@ -15,4 +15,6 @@ export type NavItem = {
     badge?: number;
     /** Set apart from the links above it by a thin line, like a group's own log. */
     apart?: boolean;
+    /** Shown but not usable yet (a member feature for a non-member); the page says what is needed. */
+    locked?: boolean;
 };

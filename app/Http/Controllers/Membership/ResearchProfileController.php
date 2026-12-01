@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Membership;
 
 use App\Http\Controllers\Controller;
 use App\Membership\ApplicationSteps;
+use App\Membership\LockedFeature;
 use App\Membership\ResearchProfiles;
 use App\Models\MemberPublication;
 use App\Models\ResearchProfile;
@@ -26,7 +27,7 @@ class ResearchProfileController extends Controller
         $user = $request->user();
         $membership = $user->membership()->first();
         if ($membership === null) {
-            return to_route('membership.show');
+            return LockedFeature::render('profile');
         }
         $profile = ResearchProfiles::for($user);
 

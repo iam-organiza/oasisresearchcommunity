@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Membership;
 use App\Enums\Services\RequestStatus;
 use App\Enums\Services\Service;
 use App\Http\Controllers\Controller;
+use App\Membership\LockedFeature;
 use App\Membership\ServiceRequests;
 use App\Models\ServiceRequest;
 use Illuminate\Http\RedirectResponse;
@@ -21,10 +22,9 @@ class ServiceRequestController extends Controller
 {
     public function index(Request $request): Response|RedirectResponse
     {
+        // Not hidden from non-members: they see what it offers and what they need first.
         if (! ServiceRequests::canRequest($request->user())) {
-            Inertia::flash('toast', ['type' => 'info', 'message' => 'Service requests at member rates are for current members.']);
-
-            return to_route('membership.show');
+            return LockedFeature::render('services');
         }
 
         return Inertia::render('membership/services', [

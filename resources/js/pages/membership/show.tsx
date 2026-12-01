@@ -11,6 +11,7 @@ import {
     GraduationCap,
     Handshake,
     IdCard,
+    Lock,
     MapPin,
     PenLine,
     ShieldCheck,
@@ -53,6 +54,8 @@ import {
 } from '@/routes/membership';
 import { index as postsIndex } from '@/routes/membership/posts';
 import { index as servicesIndex } from '@/routes/membership/services';
+import { index as eventsIndex } from '@/routes/events';
+import { index as opportunitiesIndex } from '@/routes/opportunities';
 import { payAgain } from '@/routes/membership/exam';
 import { edit, start } from '@/routes/membership/apply';
 
@@ -582,6 +585,7 @@ function BenefitTile({
     figure,
     action,
     paused = false,
+    locked = false,
 }: {
     icon: ReactNode;
     title: string;
@@ -589,6 +593,8 @@ function BenefitTile({
     figure?: string | null;
     action?: ReactNode;
     paused?: boolean;
+    /** Shown before they are a member: what it will give them, with a lock. */
+    locked?: boolean;
 }) {
     return (
         <li
@@ -607,7 +613,12 @@ function BenefitTile({
                 >
                     {icon}
                 </span>
-                {paused ? (
+                {locked ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                        <Lock className="size-3" aria-hidden />
+                        For members
+                    </span>
+                ) : paused ? (
                     <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
                         Paused while lapsed
                     </span>
@@ -651,6 +662,142 @@ function BenefitGroup({
                 {children}
             </ul>
         </section>
+    );
+}
+
+/**
+ * What membership will give them, for everyone without a number yet:
+ * the same four groups as the member's own, each tile locked and opening
+ * its page, which says what they need first (user's rule, 2026-12-01).
+ */
+function BenefitsPreview() {
+    const look = (
+        href: Parameters<typeof Link>[0]['href'],
+        label = 'See what it offers',
+    ) => (
+        <Button asChild variant="outline" size="sm">
+            <Link href={href}>{label}</Link>
+        </Button>
+    );
+
+    return (
+        <Card title="What membership gives you">
+            <p className="mt-2 text-sm text-muted-foreground">
+                Everything below opens once you are a member. Open any of them
+                to see what it offers and what you need first.
+            </p>
+            <div className="@container mt-6 grid gap-8">
+                <BenefitGroup
+                    title="Prove it"
+                    description="Show employers and clients you are on the register."
+                >
+                    <BenefitTile
+                        icon={<ShieldCheck />}
+                        title="Proof anyone can check"
+                        locked
+                    >
+                        A numbered certificate and member card with a QR code,
+                        and a link that shows your name, grade and whether you
+                        are current today.
+                    </BenefitTile>
+                </BenefitGroup>
+                <BenefitGroup
+                    title="Save"
+                    description="Member prices on what OASIS offers."
+                >
+                    <BenefitTile
+                        icon={<BookOpen />}
+                        title="A discount on publishing in OASIS Journals"
+                        locked
+                    >
+                        A member discount on the publication fee once your
+                        manuscript is accepted.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<CalendarDays />}
+                        title="Events at the member price"
+                        locked
+                        action={
+                            <Button asChild variant="outline" size="sm">
+                                <a href={eventsIndex.url()}>See events</a>
+                            </Button>
+                        }
+                    >
+                        Workshops, webinars and induction events, with CPD
+                        hours. Some are for members only.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<Handshake />}
+                        title="Services at member rates"
+                        locked
+                        action={look(servicesIndex())}
+                    >
+                        Digitisation, rebranding, digital marketing and
+                        consulting, priced by quote at the member rate.
+                    </BenefitTile>
+                </BenefitGroup>
+                <BenefitGroup
+                    title="Grow"
+                    description="Keep a record of your learning and move up."
+                >
+                    <BenefitTile
+                        icon={<GraduationCap />}
+                        title="Your CPD record"
+                        locked
+                        action={look(cpd())}
+                    >
+                        Event hours added for you, your own activities, and a
+                        yearly statement to print.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<CircleArrowUp />}
+                        title="Move up a grade"
+                        locked
+                        action={look(upgrade())}
+                    >
+                        Ask the Registrar to move you up as your career grows.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<PenLine />}
+                        title="Write for the Knowledge Base"
+                        locked
+                        action={look(postsIndex())}
+                    >
+                        Your posts, read by the editors and published with your
+                        name and grade.
+                    </BenefitTile>
+                </BenefitGroup>
+                <BenefitGroup
+                    title="Connect"
+                    description="Find other researchers and new openings."
+                >
+                    <BenefitTile
+                        icon={<Users />}
+                        title="The member directory"
+                        locked
+                        action={look(directory())}
+                    >
+                        Find members by name, research area, grade or chapter,
+                        and be found yourself.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<Briefcase />}
+                        title="Opportunities"
+                        locked
+                        action={
+                            <Button asChild variant="outline" size="sm">
+                                <a href={opportunitiesIndex.url()}>
+                                    See the board
+                                </a>
+                            </Button>
+                        }
+                    >
+                        Scholarships, grants, jobs and consultancies, some for
+                        members only, and you can suggest your own.
+                    </BenefitTile>
+                </BenefitGroup>
+            </div>
+        </Card>
     );
 }
 
@@ -1590,6 +1737,8 @@ export default function MembershipShow({
                         {!membership && application?.status === 'declined' && (
                             <Declined application={application} />
                         )}
+                        {/* Never hidden before they join: the benefits, locked (user's rule, 2026-12-01). */}
+                        {!membership?.number && <BenefitsPreview />}
                     </div>
 
                     {hasAside && (

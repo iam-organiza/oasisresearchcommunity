@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Membership;
+
+use App\Enums\Membership\Grade;
+use App\Enums\Services\Service;
+use App\Http\Controllers\Membership\DirectoryController;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The locked preview of a member feature, for someone who cannot use it
+ * yet: what it does, its actions switched off, and what they need first
+ * (from MemberAccess, shared with every page). Never a redirect or a
+ * hidden link (user's rule, 2026-12-01). The real actions keep their checks.
+ */
+final class LockedFeature
+{
+    public const FEATURES = ['directory', 'services', 'posts', 'suggest', 'cpd', 'profile', 'upgrade'];
+
+    public static function render(string $feature): Response
+    {
+        return Inertia::render('membership/locked', [
+            'feature' => $feature,
+            'facts' => self::facts($feature),
+        ]);
+    }
+
+    /**
+     * Figures and lists that show what the feature holds, never anyone's
+     * own details.
+     *
+     * @return array<string, mixed>
+     */
+    private static function facts(string $feature): array
+    {
+        return match ($feature) {
+            'directory' => ['listed' => DirectoryController::listed()->count()],
+            'services' => ['services' => Service::options()],
+            'posts' => ['min_words' => MemberPosts::MIN_WORDS],
+            'upgrade' => ['grades' => array_map(fn (Grade $grade) => [
+                'label' => $grade->label(),
+                'criteria' => $grade->criteria(),
+            ], array_reverse(Grade::cases()))],
+            default => [],
+        };
+    }
+}

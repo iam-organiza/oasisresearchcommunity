@@ -78,10 +78,10 @@ class DirectoryTest extends TestCase
         $this->get(route('members.index'))->assertRedirect(route('login'));
 
         $applicant = User::factory()->create();
-        $this->actingAs($applicant)->get(route('members.index'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs($applicant)->get(route('members.index')), 'directory');
 
         $lapsed = $this->member('Lapsed', 'Member', [], ['lapsed_at' => now()]);
-        $this->actingAs($lapsed->user)->get(route('members.index'))->assertRedirect(route('membership.show'));
+        $this->assertLocked($this->actingAs($lapsed->user)->get(route('members.index')), 'directory', 'lapsed');
         $this->actingAs($lapsed->user)->get(route('membership.show'))
             ->assertInertia(fn (Assert $page) => $page->where('auth.isCurrentMember', false)->where('auth.isMember', true));
 

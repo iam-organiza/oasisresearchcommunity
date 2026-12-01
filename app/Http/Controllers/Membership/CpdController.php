@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Membership;
 
 use App\Http\Controllers\Controller;
 use App\Membership\CpdRecord;
+use App\Membership\LockedFeature;
 use App\Models\CpdEntry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ class CpdController extends Controller
     public function index(Request $request): Response|RedirectResponse
     {
         if ($request->user()->membership()->doesntExist()) {
-            return to_route('membership.show');
+            return LockedFeature::render('cpd');
         }
 
         $items = CpdRecord::items($request->user());
@@ -44,7 +45,7 @@ class CpdController extends Controller
         $user = $request->user();
         $membership = $user->membership()->first();
         if ($membership === null) {
-            return to_route('membership.show');
+            return to_route('membership.cpd');
         }
 
         $items = CpdRecord::items($user);
