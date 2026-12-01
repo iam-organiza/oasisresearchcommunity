@@ -55,17 +55,23 @@ const writeFolded = (label: string, folded: boolean) => {
 export function NavMain({
     items,
     label,
+    current,
 }: {
     items: NavItem[];
     label?: string;
+    /** The one current link across the whole sidebar, when the sidebar has several groups. */
+    current?: NavItem;
 }) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
     const listId = useId();
-    const holdsCurrent = items.some((item) => isCurrentOrParentUrl(item.href));
     // The closest match only: on /membership/profile, "Research profile", not also "My membership".
-    const current = items
-        .filter((item) => isCurrentOrParentUrl(item.href))
-        .sort((a, b) => toUrl(b.href).length - toUrl(a.href).length)[0];
+    // The sidebar passes one for all its groups; on its own, the group finds its own.
+    const mine =
+        current ??
+        items
+            .filter((item) => isCurrentOrParentUrl(item.href))
+            .sort((a, b) => toUrl(b.href).length - toUrl(a.href).length)[0];
+    const holdsCurrent = mine !== undefined && items.includes(mine);
     const [folded, setFolded] = useState(
         () => Boolean(label) && !holdsCurrent && readFolded(label ?? ''),
     );
@@ -130,7 +136,7 @@ export function NavMain({
                         )}
                         <SidebarMenuButton
                             asChild
-                            isActive={item === current}
+                            isActive={item === mine}
                             tooltip={{
                                 children: item.badge
                                     ? `${item.title} (${item.badge} waiting)`

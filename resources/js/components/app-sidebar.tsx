@@ -35,6 +35,8 @@ import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
+import { useCurrentUrl } from '@/hooks/use-current-url';
+import { toUrl } from '@/lib/utils';
 import {
     Sidebar,
     SidebarContent,
@@ -161,27 +163,13 @@ const accountNavItems: NavItem[] = [
     },
 ];
 
-// Current members' features (phase 2); shown to everyone, locked until they are current.
-const currentMemberNavItems: NavItem[] = [
-    {
-        title: 'Member directory',
-        href: memberDirectory(),
-        icon: Users,
-    },
-    {
-        title: 'My posts',
-        href: myPosts(),
-        icon: PenLine,
-    },
-    {
-        title: 'Services',
-        href: myServices(),
-        icon: Handshake,
-    },
-];
-
-// Open to anyone signed in since 2026-12-01: their profile, CPD record and suggestions.
-const openNavItems: NavItem[] = [
+/*
+ * A member's own areas, grouped by purpose (2026-12-01): their research
+ * work, then the community. `currentOnly` items are for current members:
+ * always shown, with a lock for anyone else, and the page says what is
+ * needed (never hidden).
+ */
+const researchNavItems: (NavItem & { currentOnly?: boolean })[] = [
     {
         title: 'Research profile',
         href: researchProfile(),
@@ -193,9 +181,30 @@ const openNavItems: NavItem[] = [
         icon: GraduationCap,
     },
     {
+        title: 'My posts',
+        href: myPosts(),
+        icon: PenLine,
+        currentOnly: true,
+    },
+];
+
+const communityNavItems: (NavItem & { currentOnly?: boolean })[] = [
+    {
+        title: 'Member directory',
+        href: memberDirectory(),
+        icon: Users,
+        currentOnly: true,
+    },
+    {
         title: 'Suggest an opportunity',
         href: suggestOpportunity(),
         icon: Lightbulb,
+    },
+    {
+        title: 'Services',
+        href: myServices(),
+        icon: Handshake,
+        currentOnly: true,
     },
 ];
 
@@ -295,10 +304,17 @@ export function AppSidebar() {
         pendingMemberPosts: number | null;
         pendingServiceRequests: number | null;
     }>().props;
+    const { isCurrentOrParentUrl } = useCurrentUrl();
     // Each role sees only its own areas, staff work first and their own account last;
     // labels appear once there is more than one group.
     const membersOnly = (items: NavItem[]) =>
         auth.can.manageMembers ? items : [];
+    // Never hidden: locked until they are a current member, and the page says what is needed.
+    const withLocks = (items: (NavItem & { currentOnly?: boolean })[]) =>
+        items.map(({ currentOnly, ...item }) => ({
+            ...item,
+            locked: Boolean(currentOnly) && !auth.isCurrentMember,
+        }));
     const groups = [
         {
             label: 'Membership',
@@ -335,20 +351,18 @@ export function AppSidebar() {
             ],
         },
         { label: 'Admin', items: auth.can.manageStaff ? adminNavItems : [] },
-        {
-            label: 'My account',
-            items: [
-                accountNavItems[0],
-                // Never hidden: locked until they qualify, and the page says what is needed.
-                ...openNavItems,
-                ...currentMemberNavItems.map((item) => ({
-                    ...item,
-                    locked: !auth.isCurrentMember,
-                })),
-                ...accountNavItems.slice(1),
-            ],
-        },
+        // Their membership and money, their research, then the community.
+        // "My account", not "Membership": staff already have a Membership group.
+        { label: 'My account', items: accountNavItems },
+        { label: 'My research', items: withLocks(researchNavItems) },
+        { label: 'Community', items: withLocks(communityNavItems) },
     ].filter((group) => group.items.length > 0);
+    // One current link for the whole sidebar, the closest match: on /membership/cpd,
+    // "My CPD", not also "My membership" in another group.
+    const current = groups
+        .flatMap((group) => group.items)
+        .filter((item) => isCurrentOrParentUrl(item.href))
+        .sort((a, b) => toUrl(b.href).length - toUrl(a.href).length)[0];
 
     return (
         <Sidebar
@@ -379,6 +393,7 @@ export function AppSidebar() {
                         key={group.label}
                         items={group.items}
                         label={groups.length > 1 ? group.label : undefined}
+                        current={current}
                     />
                 ))}
             </SidebarContent>

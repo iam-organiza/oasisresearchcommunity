@@ -43,8 +43,15 @@ export function useCurrentUrl(): UseCurrentUrlReturn {
         const urlToCompare = currentUrl ?? currentUrlPath;
         const urlString = toUrl(urlToCheck);
 
+        // A parent matches whole path segments only: /members is not a parent of /membership/cpd.
         const comparePath = (path: string): boolean =>
-            startsWith ? urlToCompare.startsWith(path) : path === urlToCompare;
+            startsWith
+                ? path === '/' ||
+                  urlToCompare === path ||
+                  urlToCompare.startsWith(
+                      path.endsWith('/') ? path : `${path}/`,
+                  )
+                : path === urlToCompare;
 
         if (!urlString.startsWith('http')) {
             return comparePath(urlString);
