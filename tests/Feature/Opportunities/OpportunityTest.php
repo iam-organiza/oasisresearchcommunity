@@ -270,16 +270,26 @@ class OpportunityTest extends TestCase
         Notification::assertSentTo($member, SuggestionDeclined::class);
     }
 
-    public function test_only_current_members_suggest_and_they_cannot_set_members_only(): void
+    public function test_anyone_signed_in_suggests_but_members_only_stays_for_members(): void
     {
-        $this->assertLocked($this->actingAs(User::factory()->create())->get(route('membership.opportunities.suggest')), 'suggest');
-        $this->actingAs(User::factory()->create())->post(route('membership.opportunities.suggest.store'), $this->form())
-            ->assertSessionHasErrors('title');
+        // Open to anyone signed in since 2026-12-01; the editors check every suggestion.
+        $this->published(['title' => 'Members grant', 'members_only' => true, 'apply_url' => 'https://apply.example.test/members-grant']);
+        $this->published(['title' => 'Open grant', 'apply_url' => 'https://apply.example.test/open-grant']);
+        $outsider = User::factory()->create();
+
+        // A members-only listing's link is not shown to them, even for the duplicate check.
+        $this->actingAs($outsider)->get(route('membership.opportunities.suggest'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('membership/suggest-opportunity')
+            ->has('open', 1)
+            ->where('open.0.title', 'Open grant'));
+        $this->actingAs($outsider)->post(route('membership.opportunities.suggest.store'), $this->form())->assertSessionHasNoErrors();
+        $this->assertSame(OpportunityStatus::Suggested, Opportunity::query()->where('suggested_by', $outsider->id)->sole()->status);
 
         $member = $this->member();
-        $this->actingAs($member)->post(route('membership.opportunities.suggest.store'), [...$this->form(), 'members_only' => true])
+        $this->actingAs($member)->get(route('membership.opportunities.suggest'))->assertInertia(fn (Assert $page) => $page->has('open', 2));
+        $this->actingAs($member)->post(route('membership.opportunities.suggest.store'), [...$this->form(['apply_url' => 'https://apply.example.test/other']), 'members_only' => true])
             ->assertSessionHasErrors('members_only');
-        $this->assertSame(0, Opportunity::query()->count());
+        $this->assertSame(3, Opportunity::query()->count());
 
         // Members' staff pages stay closed to them.
         $this->actingAs($member)->get(route('admin.opportunities.index'))->assertForbidden();

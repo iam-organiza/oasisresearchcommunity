@@ -167,15 +167,31 @@ class ResearchProfileTest extends TestCase
         $this->assertNull($member->user->researchProfile()->first()->orcid);
     }
 
-    public function test_only_people_on_the_register_have_a_profile(): void
+    public function test_anyone_signed_in_has_a_profile_and_the_cv_waits_for_the_register(): void
     {
+        // Open to anyone signed in since 2026-12-01, filled in from the application they are working on.
         $applicant = User::factory()->create();
+        MembershipApplication::query()->forceCreate(['user_id' => $applicant->id, 'status' => 'draft', 'institution' => 'University of Jos', 'current_role' => 'Research Fellow'])
+            ->publications()->create(['title' => 'Malaria in pregnancy', 'venue' => 'Jos Journal of Medicine', 'year' => 2024]);
 
-        $this->assertLocked($this->actingAs($applicant)->get(route('membership.profile')), 'profile');
-        $this->actingAs($applicant)->put(route('membership.profile.update'), $this->valid())->assertForbidden();
-        $this->assertNull($applicant->researchProfile()->first());
+        $this->actingAs($applicant)->get(route('membership.profile'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('membership/profile')
+            ->where('profile.institution', 'University of Jos')
+            ->where('profile.position', 'Research Fellow')
+            ->where('profile.publications.0.title', 'Malaria in pregnancy')
+            ->where('member.grade', null)
+            ->where('can_add_cv', false)
+            ->where('is_current', false));
+        $this->actingAs($applicant)->put(route('membership.profile.update'), $this->valid(['listed' => true]))->assertSessionHasNoErrors();
+        $this->assertTrue($applicant->researchProfile()->first()->listed);
 
-        $this->get(route('membership.show'))->assertInertia(fn (Assert $page) => $page->where('auth.isMember', false));
+        // A CV is kept on the profile until removed, so it waits for the register.
+        $this->actingAs($applicant)->post(route('membership.profile.cv.store'), [])->assertForbidden();
+        // Listed, but not a current member: not in the directory.
+        $this->actingAs($this->member()->user)->get(route('members.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('members.data', fn ($cards) => collect($cards)->every(fn ($card) => $card['name'] !== $applicant->name)));
+
+        $this->actingAs($applicant)->get(route('membership.show'))->assertInertia(fn (Assert $page) => $page->where('auth.isMember', false));
         $this->actingAs($this->member()->user)->get(route('membership.show'))
             ->assertInertia(fn (Assert $page) => $page->where('auth.isMember', true));
     }

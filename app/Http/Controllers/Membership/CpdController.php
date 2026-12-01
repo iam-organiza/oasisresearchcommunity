@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Membership;
 
 use App\Http\Controllers\Controller;
 use App\Membership\CpdRecord;
-use App\Membership\LockedFeature;
 use App\Models\CpdEntry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,17 +13,14 @@ use Inertia\Response;
 
 /**
  * My CPD (phase 3, P3-3): OASIS events attended, added automatically and
- * verified, and activities the member records themselves. For people on
- * the register; others go back to My membership.
+ * verified, and activities they record themselves. Open to anyone signed
+ * in (2026-12-01): non-members attend public events and earn CPD hours too.
  */
 class CpdController extends Controller
 {
-    public function index(Request $request): Response|RedirectResponse
+    public function index(Request $request): Response
     {
-        if ($request->user()->membership()->doesntExist()) {
-            return LockedFeature::render('cpd');
-        }
-
+        // Open to anyone signed in (2026-12-01): non-members earn CPD hours at OASIS events too.
         $items = CpdRecord::items($request->user());
 
         return Inertia::render('membership/cpd', [
@@ -40,13 +36,11 @@ class CpdController extends Controller
      * The CPD record as a statement to print or save as PDF: one year, or
      * every year, with verified activities' check codes.
      */
-    public function statement(Request $request): View|RedirectResponse
+    public function statement(Request $request): View
     {
         $user = $request->user();
+        // Shown on the statement when they have one; a non-member's statement carries their name only.
         $membership = $user->membership()->first();
-        if ($membership === null) {
-            return to_route('membership.cpd');
-        }
 
         $items = CpdRecord::items($user);
         $years = CpdRecord::byYear($items);
@@ -71,8 +65,6 @@ class CpdController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        abort_if($request->user()->membership()->doesntExist(), 403);
-
         $entry = new CpdEntry($this->validated($request));
         $entry->forceFill(['user_id' => $request->user()->id])->save();
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Added to your CPD record.']);

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Membership;
 
 use App\Http\Controllers\Controller;
 use App\Membership\ApplicationSteps;
-use App\Membership\LockedFeature;
 use App\Membership\ResearchProfiles;
 use App\Models\MemberPublication;
 use App\Models\ResearchProfile;
@@ -18,17 +17,17 @@ use Inertia\Response;
 /**
  * A member's research profile (phase 2, P2-2): where they work, what they
  * research, their ORCID, a short bio and publications, and what the member
- * directory shows of them. Members only; others go back to My membership.
+ * directory shows of them. Open to anyone signed in since 2026-12-01; it
+ * shows in the directory only once they are a current member and listed.
  */
 class ResearchProfileController extends Controller
 {
-    public function edit(Request $request): Response|RedirectResponse
+    public function edit(Request $request): Response
     {
         $user = $request->user();
+        // Open to anyone signed in (2026-12-01): it only shows in the directory once they are a
+        // current member and choose to be listed, so filling it in early harms no one.
         $membership = $user->membership()->first();
-        if ($membership === null) {
-            return LockedFeature::render('profile');
-        }
         $profile = ResearchProfiles::for($user);
 
         return Inertia::render('membership/profile', [
@@ -58,11 +57,14 @@ class ResearchProfileController extends Controller
                 'url' => route('membership.profile.cv'),
             ] : null,
             'application_cv' => $profile->cv_path === null && ResearchProfiles::applicationCv($user) !== null,
+            // A CV is kept on the profile until removed, so only people on the register add one.
+            'can_add_cv' => $membership !== null,
+            'is_current' => $membership !== null && $membership->isActive(),
             'link_labels' => collect(ResearchProfile::LINKS)->map(fn (array $link) => $link['label'])->all(),
             'member' => [
                 'name' => $user->name,
-                'grade' => $membership->grade->label(),
-                'chapter' => $membership->state?->name,
+                'grade' => $membership?->grade->label(),
+                'chapter' => $membership?->state?->name,
             ],
             'limits' => [
                 'areas' => ResearchProfile::MAX_AREAS,
@@ -76,7 +78,6 @@ class ResearchProfileController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_if($user->membership()->doesntExist(), 403);
 
         $data = $request->validate([
             'institution' => ['required', 'string', 'max:150'],

@@ -29,8 +29,10 @@
             </div>
             <dl class="ml-auto grid gap-1 text-right text-sm">
                 <div><dt class="sr-only">Name</dt><dd class="font-semibold">{{ $user->name }}</dd></div>
-                <div><dt class="sr-only">Grade</dt><dd>{{ $membership->grade->label() }}</dd></div>
-                @if ($membership->number)
+                @if ($membership)
+                    <div><dt class="sr-only">Grade</dt><dd>{{ $membership->grade->label() }}</dd></div>
+                @endif
+                @if ($membership?->number)
                     <div><dt class="sr-only">Membership number</dt><dd class="tabular-nums">{{ $membership->number }}</dd></div>
                 @endif
                 <div><dt class="sr-only">Issued</dt><dd class="text-brand-navy/70">Issued {{ now()->format('j F Y') }}</dd></div>

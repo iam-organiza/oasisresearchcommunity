@@ -56,6 +56,7 @@ import { index as postsIndex } from '@/routes/membership/posts';
 import { index as servicesIndex } from '@/routes/membership/services';
 import { index as eventsIndex } from '@/routes/events';
 import { index as opportunitiesIndex } from '@/routes/opportunities';
+import { suggest as suggestOpportunity } from '@/routes/membership/opportunities';
 import { payAgain } from '@/routes/membership/exam';
 import { edit, start } from '@/routes/membership/apply';
 
@@ -683,8 +684,8 @@ function BenefitsPreview() {
     return (
         <Card title="What membership gives you">
             <p className="mt-2 text-sm text-muted-foreground">
-                Everything below opens once you are a member. Open any of them
-                to see what it offers and what you need first.
+                Most of what is below opens once you are a member; your CPD
+                record and opportunity suggestions are open to you now.
             </p>
             <div className="@container mt-6 grid gap-8">
                 <BenefitGroup
@@ -743,11 +744,10 @@ function BenefitsPreview() {
                     <BenefitTile
                         icon={<GraduationCap />}
                         title="Your CPD record"
-                        locked
-                        action={look(cpd())}
+                        action={look(cpd(), 'Open My CPD')}
                     >
-                        Event hours added for you, your own activities, and a
-                        yearly statement to print.
+                        Open to you now: hours from OASIS events you attend,
+                        your own activities, and a yearly statement to print.
                     </BenefitTile>
                     <BenefitTile
                         icon={<CircleArrowUp />}
@@ -783,17 +783,19 @@ function BenefitsPreview() {
                     <BenefitTile
                         icon={<Briefcase />}
                         title="Opportunities"
-                        locked
                         action={
-                            <Button asChild variant="outline" size="sm">
-                                <a href={opportunitiesIndex.url()}>
-                                    See the board
-                                </a>
-                            </Button>
+                            <>
+                                <Button asChild variant="outline" size="sm">
+                                    <a href={opportunitiesIndex.url()}>
+                                        See the board
+                                    </a>
+                                </Button>
+                                {look(suggestOpportunity(), 'Suggest one')}
+                            </>
                         }
                     >
-                        Scholarships, grants, jobs and consultancies, some for
-                        members only, and you can suggest your own.
+                        Scholarships, grants, jobs and consultancies. Some are
+                        for members only; anyone can suggest one.
                     </BenefitTile>
                 </BenefitGroup>
             </div>

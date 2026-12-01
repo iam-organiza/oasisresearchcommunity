@@ -17,6 +17,7 @@ import {
     FieldError,
     fieldClass,
 } from '@/components/membership/form-bits';
+import { LockedHint } from '@/components/membership/locked';
 import { PublicationsEditor } from '@/components/membership/publications-editor';
 import { StepGroup } from '@/components/membership/steps';
 import type { Publication } from '@/components/membership/types';
@@ -50,7 +51,7 @@ type LinkKey = 'scholar' | 'researchgate' | 'linkedin' | 'website';
 
 type Cv = { name: string; size: number; uploaded: string; url: string };
 
-type Member = { name: string; grade: string; chapter: string | null };
+type Member = { name: string; grade: string | null; chapter: string | null };
 
 type Limits = {
     areas: number;
@@ -129,7 +130,7 @@ function DirectoryPreview({
                         {member.name}
                     </p>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                        {member.grade}
+                        {member.grade ?? 'Your grade'}
                         {member.chapter && `, ${member.chapter} chapter`}
                     </p>
                     {data.show_details && (
@@ -303,6 +304,8 @@ export default function ResearchProfile({
     link_labels: linkLabels,
     member,
     limits,
+    can_add_cv: canAddCv,
+    is_current: isCurrent,
 }: {
     profile: Profile;
     cv: Cv | null;
@@ -310,6 +313,10 @@ export default function ResearchProfile({
     link_labels: Record<LinkKey, string>;
     member: Member;
     limits: Limits;
+    /** On the register: a CV can be kept on the profile. */
+    can_add_cv: boolean;
+    /** A current member: the directory choices take effect now. */
+    is_current: boolean;
 }) {
     const form = useForm<Profile>(profile);
     const { data, setData, errors, processing } = form;
@@ -499,11 +506,19 @@ export default function ResearchProfile({
                         </StepGroup>
 
                         <StepGroup title="Your CV">
-                            <CvBlock
-                                cv={cv}
-                                applicationCv={applicationCv}
-                                maxMegabytes={limits.cv_megabytes}
-                            />
+                            {canAddCv ? (
+                                <CvBlock
+                                    cv={cv}
+                                    applicationCv={applicationCv}
+                                    maxMegabytes={limits.cv_megabytes}
+                                />
+                            ) : (
+                                <LockedHint>
+                                    You can add a CV here once you are on the
+                                    register. Until then, the CV in your
+                                    application is the one the Registrar sees.
+                                </LockedHint>
+                            )}
                         </StepGroup>
 
                         <StepGroup
@@ -562,6 +577,15 @@ export default function ResearchProfile({
                                     The member directory is only for signed-in
                                     current members. It is never public.
                                 </p>
+                                {!isCurrent && (
+                                    <div className="mt-3">
+                                        <LockedHint>
+                                            Your choices are saved now and take
+                                            effect once your membership starts.
+                                            Until then nobody sees your profile.
+                                        </LockedHint>
+                                    </div>
+                                )}
                             </div>
                             <fieldset>
                                 <legend className="sr-only">

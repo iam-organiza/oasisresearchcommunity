@@ -91,7 +91,7 @@ class MemberAccessTest extends TestCase
         $this->actingAs($outsider)->post(route('membership.services.store'), [
             'service' => 'digitisation', 'details' => str_repeat('Forty reports to scan. ', 3),
         ])->assertSessionHasErrors('details');
-        $this->actingAs($outsider)->post(route('membership.opportunities.suggest.store'), ['title' => 'A grant'])
-            ->assertSessionHasErrors('title');
+        $this->actingAs($outsider)->post(route('membership.posts.store'), ['title' => 'A post', 'content' => '<p>Text</p>'])
+            ->assertForbidden();
     }
 }

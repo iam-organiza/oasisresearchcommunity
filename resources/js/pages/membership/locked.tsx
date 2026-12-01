@@ -1,13 +1,5 @@
 import { Head, setLayoutProps } from '@inertiajs/react';
-import {
-    CircleUserRound,
-    GraduationCap,
-    Handshake,
-    Lightbulb,
-    PenLine,
-    TrendingUp,
-    Users,
-} from 'lucide-react';
+import { Handshake, PenLine, TrendingUp, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import Heading from '@/components/heading';
 import {
@@ -18,14 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 
-type Feature =
-    | 'directory'
-    | 'services'
-    | 'posts'
-    | 'suggest'
-    | 'cpd'
-    | 'profile'
-    | 'upgrade';
+type Feature = 'directory' | 'services' | 'posts' | 'upgrade';
 
 type Facts = {
     listed?: number;
@@ -104,66 +89,6 @@ const CONTENT: Record<Feature, Content> = {
             },
         ],
         action: 'Write a post',
-    },
-    suggest: {
-        title: 'Suggest an opportunity',
-        icon: Lightbulb,
-        intro: 'Seen a scholarship, grant, job or consultancy other researchers should know about? Send it to the editors for the opportunities board.',
-        points: () => [
-            {
-                title: 'Paste the link',
-                text: 'We check it is not on the board already, then you add the title, closing date and who offers it.',
-            },
-            {
-                title: 'The editors check it',
-                text: 'They put it on the board or tell you why not, and you hear either way.',
-            },
-            {
-                title: 'Follow your suggestions',
-                text: 'See which are waiting, being prepared, published or declined.',
-            },
-        ],
-        action: 'Send to the editors',
-    },
-    cpd: {
-        title: 'My CPD',
-        icon: GraduationCap,
-        intro: 'Keep a record of your continuing professional development, year by year, ready to show an employer or a professional body.',
-        points: () => [
-            {
-                title: 'Events count by themselves',
-                text: 'Hours from OASIS events you attend are added for you, with their certificates.',
-            },
-            {
-                title: 'Add your own',
-                text: 'Courses, conferences, teaching or reading you did elsewhere.',
-            },
-            {
-                title: 'A statement to print',
-                text: 'Each year on one page, with codes anyone can check on the OASIS website.',
-            },
-        ],
-        action: 'Add an activity',
-    },
-    profile: {
-        title: 'Research profile',
-        icon: CircleUserRound,
-        intro: 'Your profile as a researcher: what other members see in the directory, and what you choose to keep to yourself.',
-        points: () => [
-            {
-                title: 'Your work',
-                text: 'Institution, role, research areas, ORCID and a short bio.',
-            },
-            {
-                title: 'Publications and CV',
-                text: 'List your publications and add a CV, or use the one from your application.',
-            },
-            {
-                title: 'You decide who sees what',
-                text: 'Be listed in the directory or not, and choose which details and links to show.',
-            },
-        ],
-        action: 'Edit your profile',
     },
     upgrade: {
         title: 'Move up a grade',

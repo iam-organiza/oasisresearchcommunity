@@ -16,7 +16,7 @@ use Inertia\Response;
  */
 final class LockedFeature
 {
-    public const FEATURES = ['directory', 'services', 'posts', 'suggest', 'cpd', 'profile', 'upgrade'];
+    public const FEATURES = ['directory', 'services', 'posts', 'upgrade'];
 
     public static function render(string $feature): Response
     {

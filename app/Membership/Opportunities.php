@@ -63,9 +63,6 @@ final class Opportunities
     public static function suggest(Request $request): Opportunity
     {
         $user = $request->user();
-        if (! EventRegistrations::isCurrentMember($user)) {
-            throw ValidationException::withMessages(['title' => 'Suggesting opportunities is open to current members.']);
-        }
         $waiting = Opportunity::query()->where('suggested_by', $user->id)->where('status', OpportunityStatus::Suggested->value)->count();
         if ($waiting >= self::MAX_WAITING) {
             throw ValidationException::withMessages(['title' => 'You have '.self::MAX_WAITING.' suggestions waiting for the editors. Please wait for them to be looked at.']);
