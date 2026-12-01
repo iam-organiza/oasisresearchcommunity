@@ -77,9 +77,17 @@ class User extends Authenticatable implements MustVerifyEmail
             $user->user_ref ??= (string) Str::uuid();
         });
 
-        // Deleting the account deletes their CV file too; the database rows go by cascade (phase 2).
+        // Deleting the account deletes their private files too. The database rows would go by
+        // cascade anyway, but a cascade skips each model's own clean-up, which removes the file
+        // from disk: so the CV, application documents and upgrade evidence are deleted one by one.
         static::deleting(function (User $user): void {
             $user->researchProfile()->first()?->delete();
+            ApplicationDocument::query()
+                ->whereIn('membership_application_id', MembershipApplication::query()->where('user_id', $user->id)->select('id'))
+                ->get()->each->delete();
+            UpgradeRequestDocument::query()
+                ->whereIn('upgrade_request_id', UpgradeRequest::query()->where('user_id', $user->id)->select('id'))
+                ->get()->each->delete();
         });
     }
 
