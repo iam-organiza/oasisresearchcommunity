@@ -41,8 +41,12 @@ class VerifyMemberTest extends TestCase
             ->assertSee('Current member')
             ->assertSee('Adaeze Adé-Bayo')
             ->assertSee('OASIS/MEM/2026/0012')
-            ->assertSee('Member since')
+            ->assertSee('Joined')
             ->assertSee('<meta name="robots" content="noindex, nofollow">', false);
+
+        // A grade reached after joining gets its own line, never a second "Member since".
+        $member->forceFill(['grade_since' => '2026-11-01', 'joined_on' => '2024-05-14'])->save();
+        $this->get(route('verify.show', $member->verify_code))->assertSee('On the Member grade since')->assertDontSee('Member since');
 
         $member->forceFill(['lapsed_at' => now()])->save();
         $this->get(route('verify.show', $member->verify_code))->assertSee('Membership lapsed')->assertDontSee('Current member');
@@ -56,7 +60,7 @@ class VerifyMemberTest extends TestCase
         $waiting = $this->member(['number' => null, 'activated_at' => null]);
 
         $this->get(route('verify.show', $waiting->verify_code))->assertNotFound();
-        $this->get('/verify/'.str_repeat('a', 32))->assertNotFound();
+        $this->get('/verify/'.str_repeat('a', 32))->assertNotFound()->assertSee('No record')->assertSee('Check by number and surname');
     }
 
     public function test_a_number_needs_the_surname_and_both_are_forgiving_about_how_they_are_typed(): void
@@ -74,7 +78,7 @@ class VerifyMemberTest extends TestCase
         $wrongNumber = $this->from(route('verify'))->post(route('verify.lookup'), ['number' => 'OASIS/MEM/2026/0099', 'surname' => 'Adé-Bayo']);
         foreach ([$wrongName, $wrongNumber] as $response) {
             $response->assertRedirect(route('verify'))
-                ->assertSessionHasErrors(['number' => 'No member matches that number and surname. Check both against the certificate.']);
+                ->assertSessionHasErrors(['lookup' => 'No member matches that number and surname. Check both against their card or certificate.']);
         }
 
         $this->from(route('verify'))->post(route('verify.lookup'), [])->assertSessionHasErrors(['number', 'surname']);

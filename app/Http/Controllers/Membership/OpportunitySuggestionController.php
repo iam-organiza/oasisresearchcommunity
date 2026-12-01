@@ -30,6 +30,13 @@ class OpportunitySuggestionController extends Controller
             'kinds' => collect(OpportunityKind::options())->values(),
             'today' => today()->toDateString(),
             'board_url' => route('opportunities.index'),
+            // What is open on the board, to warn about a link that is already there.
+            'open' => Opportunity::query()->open()->whereNotNull('apply_url')->get()
+                ->map(fn (Opportunity $item) => [
+                    'key' => Opportunities::linkKey((string) $item->apply_url),
+                    'title' => $item->title,
+                    'url' => route('opportunities.show', $item->slug),
+                ])->values(),
             'suggestions' => Opportunity::query()->where('suggested_by', $request->user()->id)->latest()->limit(20)->get()
                 ->map(fn (Opportunity $item) => [
                     'id' => $item->id,
@@ -42,6 +49,7 @@ class OpportunitySuggestionController extends Controller
                         default => $item->status->label(),
                     },
                     'reason' => $item->decline_reason,
+                    'days' => (int) $item->created_at->startOfDay()->diffInDays(now()->startOfDay(), absolute: true),
                     'url' => $item->isPublished() ? route('opportunities.show', $item->slug) : null,
                 ]),
         ]);

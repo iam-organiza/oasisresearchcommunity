@@ -44,6 +44,19 @@ return [
                 'with evidence of leading, completing and publishing research, supervising students, or editing or reviewing for journals (or the equivalent in your field).',
                 'Usually 5+ years of experience, but this is not required if you meet everything else.',
             ],
+            // The same words as `criteria`, grouped for the "Move up a grade" page (2026-12-01).
+            'checklist' => [
+                ['heading' => 'One of these', 'lines' => [
+                    'An MSc or PhD',
+                    'A lecturer, research consultant, NGO professional, public servant or private-sector professional (for example a lawyer or doctor) whose role involves research',
+                ]],
+                ['heading' => 'And', 'lines' => [
+                    'Evidence of leading, completing and publishing research, supervising students, or editing or reviewing for journals (or the equivalent in your field)',
+                ]],
+                ['heading' => 'Usually', 'lines' => [
+                    '5+ years of experience, but this is not required if you meet everything else',
+                ]],
+            ],
         ],
         'member' => [
             'induction_fee' => 150000,

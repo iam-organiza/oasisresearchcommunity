@@ -32,11 +32,16 @@ class DirectoryController extends Controller
         $search = Str::limit(trim((string) $request->query('search', '')), 100, '');
         $grade = Grade::tryFrom((string) $request->query('grade', ''));
         $chapter = (int) $request->query('chapter', 0) ?: null;
+        // One research area, matched whole (any case) among members who show their areas.
+        $area = Str::limit(trim(str_replace(['"', '\\', '%', '_'], '', (string) $request->query('area', ''))), 80, '');
 
         $members = self::listed()
             ->with(['user.researchProfile', 'state'])
             ->when($grade, fn (Builder $query) => $query->where('memberships.grade', $grade->value))
             ->when($chapter, fn (Builder $query) => $query->where('memberships.state_id', $chapter))
+            ->when($area !== '', fn (Builder $query) => $query
+                ->where('research_profiles.show_details', true)
+                ->whereRaw('lower(research_profiles.areas) like ?', ['%"'.mb_strtolower($area).'"%']))
             // Every word must match a name, or the work or areas of members who show them.
             ->when($search !== '', function (Builder $query) use ($search): void {
                 // Wildcards are dropped, not escaped: SQLite and MySQL escape them differently.
@@ -70,10 +75,12 @@ class DirectoryController extends Controller
 
         return Inertia::render('directory/index', [
             'members' => $members,
-            'filters' => ['search' => $search, 'grade' => $grade->value ?? '', 'chapter' => $chapter ? (string) $chapter : ''],
+            'filters' => ['search' => $search, 'grade' => $grade->value ?? '', 'chapter' => $chapter ? (string) $chapter : '', 'area' => $area],
             'grades' => collect(Grade::cases())->map(fn (Grade $grade) => ['value' => $grade->value, 'label' => $grade->label()]),
             'chapters' => $chapters,
+            'areas' => self::popularAreas(),
             'me' => [
+                'ref' => $request->user()->user_ref,
                 'listed' => (bool) $request->user()->researchProfile()->value('listed'),
                 'url' => route('members.show', $request->user()->user_ref),
             ],
@@ -87,6 +94,7 @@ class DirectoryController extends Controller
         /** @var ResearchProfile $profile */
         $profile = $user->researchProfile;
         $details = $profile->show_details;
+        $isMe = $user->is($request->user());
 
         return Inertia::render('directory/show', [
             'member' => [
@@ -103,8 +111,20 @@ class DirectoryController extends Controller
                     'year' => $publication->year,
                     'link' => $publication->link,
                 ])->values() : [],
-                'cv' => $profile->cvShared() ? route('members.cv', $user->user_ref) : null,
-                'is_me' => $user->is($request->user()),
+                'cv' => $profile->cvShared() ? [
+                    'url' => route('members.cv', $user->user_ref),
+                    'type' => Str::upper(pathinfo((string) $profile->cv_name, PATHINFO_EXTENSION)) ?: null,
+                    'size' => $profile->cv_size,
+                ] : null,
+                'member_since' => $membership->joined_on->year,
+                'chapter_url' => $membership->state_id ? route('members.index', ['chapter' => $membership->state_id]) : null,
+                'is_me' => $isMe,
+                // Only on their own entry: what other members don't see.
+                'hidden' => $isMe ? [
+                    'details' => ! $details,
+                    'cv' => $profile->cv_path !== null && ! $profile->cvShared(),
+                    'no_cv' => $profile->cv_path === null,
+                ] : null,
             ],
         ]);
     }
@@ -137,6 +157,45 @@ class DirectoryController extends Controller
             ->where('research_profiles.listed', true);
     }
 
+    /**
+     * The research areas most listed members share, for browsing by interest.
+     * Areas are counted once per member, ignoring case; the most common
+     * spelling is the one shown.
+     *
+     * @return list<array{label: string, count: int}>
+     */
+    private static function popularAreas(int $limit = 12): array
+    {
+        $counts = [];
+        $spellings = [];
+        self::listed()
+            ->where('research_profiles.show_details', true)
+            ->pluck('research_profiles.areas')
+            ->each(function (mixed $json) use (&$counts, &$spellings): void {
+                $areas = is_string($json) ? json_decode($json, true) : $json;
+                $seen = [];
+                foreach (is_array($areas) ? $areas : [] as $area) {
+                    $label = is_string($area) ? trim($area) : '';
+                    $key = mb_strtolower($label);
+                    if ($label === '' || isset($seen[$key])) {
+                        continue;
+                    }
+                    $seen[$key] = true;
+                    $counts[$key] = ($counts[$key] ?? 0) + 1;
+                    $spellings[$key][$label] = ($spellings[$key][$label] ?? 0) + 1;
+                }
+            });
+
+        arsort($counts);
+        $popular = [];
+        foreach (array_slice($counts, 0, $limit, true) as $key => $count) {
+            arsort($spellings[$key]);
+            $popular[] = ['label' => (string) array_key_first($spellings[$key]), 'count' => $count];
+        }
+
+        return $popular;
+    }
+
     private function entry(string $ref): Membership
     {
         /** @var Membership $membership */
@@ -164,6 +223,7 @@ class DirectoryController extends Controller
             'url' => route('members.show', $user->user_ref),
             'name' => $user->name,
             'grade' => $membership->grade->label(),
+            'grade_key' => $membership->grade->value,
             'chapter' => $membership->state?->name,
             'position' => $details ? $profile->position : null,
             'department' => $details ? $profile->department : null,

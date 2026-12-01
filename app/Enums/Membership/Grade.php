@@ -58,6 +58,20 @@ enum Grade: string
     }
 
     /**
+     * The criteria grouped under headings ("One of these", "And"), when the
+     * plain list reads badly as bullets; otherwise one untitled group.
+     *
+     * @return list<array{heading: string|null, lines: list<string>}>
+     */
+    public function checklist(): array
+    {
+        /** @var list<array{heading: string, lines: list<string>}>|null $groups */
+        $groups = config("membership.grades.{$this->value}.checklist");
+
+        return $groups ?? [['heading' => null, 'lines' => $this->criteria()]];
+    }
+
+    /**
      * @return array{value: string, label: string, induction_fee: int, annual_dues: int, induction_usd: int|null, annual_usd: int|null, criteria: list<string>}
      */
     public function toOption(): array

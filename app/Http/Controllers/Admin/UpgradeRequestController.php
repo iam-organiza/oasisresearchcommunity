@@ -10,8 +10,10 @@ use App\Membership\UpgradeRequests;
 use App\Models\MemberPublication;
 use App\Models\UpgradeRequest;
 use App\Models\UpgradeRequestDocument;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -23,31 +25,60 @@ use Inertia\Response;
  */
 class UpgradeRequestController extends Controller
 {
+    /** A waiting request is marked as overdue after this many days. */
+    public const STALE_DAYS = 7;
+
     public function index(Request $request): Response
     {
         $show = $request->query('show') === 'done' ? 'done' : 'waiting';
+        $search = Str::limit(trim((string) $request->query('search', '')), 100, '');
 
         $requests = UpgradeRequest::query()
-            ->with(['user:id,first_name,last_name', 'decider:id,first_name,last_name'])
+            ->with(['user:id,first_name,last_name', 'decider:id,first_name,last_name', 'membership:id,number,state_id', 'membership.state:id,name', 'charge.payments'])
+            ->withCount('documents')
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                ->whereHas('membership', fn (Builder $membership) => $membership->where('number', 'like', "%{$search}%"))
+                ->orWhereHas('user', fn (Builder $user) => $user
+                    ->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%"))))
             ->when($show === 'waiting', fn ($query) => $query->where('status', 'pending')->oldest('id'))
             ->when($show === 'done', fn ($query) => $query->where('status', '!=', 'pending')->latest('decided_at'))
             ->paginate(25)
             ->withQueryString()
-            ->through(fn (UpgradeRequest $item) => [
-                'id' => $item->id,
-                'name' => $item->user->name,
-                'from' => $item->current_grade->label(),
-                'to' => $item->requested_grade->label(),
-                'status' => $item->status,
-                'status_label' => $item->statusLabel(),
-                'sent' => $item->created_at->format('j M Y'),
-                'decided' => $item->decided_at?->format('j M Y'),
-                'url' => route('admin.upgrade-requests.show', $item),
-            ]);
+            ->through(function (UpgradeRequest $item): array {
+                $user = $item->user;
+                $cpd = $item->status === 'pending' ? CpdRecord::items($user) : null;
+
+                return [
+                    'id' => $item->id,
+                    'name' => $user->name,
+                    'number' => $item->membership->number,
+                    'chapter' => $item->membership->state?->name,
+                    'from' => $item->current_grade->label(),
+                    'to' => $item->requested_grade->label(),
+                    // Asking for more than the next grade up.
+                    'skips' => self::skips($item),
+                    'status' => $item->status,
+                    'status_label' => $item->statusLabel(),
+                    'approved' => $item->approved_grade?->label(),
+                    'sent' => $item->created_at->format('j M Y'),
+                    'days' => self::daysWaiting($item),
+                    'decided' => $item->decided_at?->format('j M Y'),
+                    'decider' => $item->decider?->name,
+                    'fee' => $item->charge ? ['amount' => $item->charge->amount, 'status' => $item->charge->status()] : null,
+                    // What the request brings, for waiting ones.
+                    'files' => $item->documents_count,
+                    'publications' => $item->status === 'pending' ? $user->publications()->count() : null,
+                    'cpd_hours' => $cpd ? round((float) $cpd->sum('hours'), 1) : null,
+                    'url' => route('admin.upgrade-requests.show', $item),
+                ];
+            });
 
         return Inertia::render('admin/upgrade-requests/index', [
             'requests' => $requests,
             'show' => $show,
+            'search' => $search,
+            'stale_after' => self::STALE_DAYS,
             'counts' => [
                 'waiting' => UpgradeRequest::query()->where('status', 'pending')->count(),
                 'done' => UpgradeRequest::query()->where('status', '!=', 'pending')->count(),
@@ -72,6 +103,12 @@ class UpgradeRequestController extends Controller
                 'grade_now' => $membership->grade->label(),
                 'grade_then' => $upgradeRequest->current_grade->label(),
                 'years_on_grade' => $membership->yearsOnGrade(),
+                'joined' => $membership->joined_on->format('j F Y'),
+                'days' => self::daysWaiting($upgradeRequest),
+                'skips' => self::skips($upgradeRequest),
+                'stale_after' => self::STALE_DAYS,
+                // The criteria of the grade asked for, to judge the evidence against.
+                'criteria' => $upgradeRequest->requested_grade->checklist(),
                 'requested' => $upgradeRequest->requested_grade->value,
                 'requested_label' => $upgradeRequest->requested_grade->label(),
                 'reason' => $upgradeRequest->reason,
@@ -111,6 +148,23 @@ class UpgradeRequestController extends Controller
                     'more' => max(0, $items->count() - 30),
                 ];
             })(),
+            // Their other requests, newest first, for context.
+            'earlier' => UpgradeRequest::query()
+                ->where('membership_id', $membership->id)
+                ->whereKeyNot($upgradeRequest->id)
+                ->latest('id')
+                ->limit(5)
+                ->get()
+                ->map(fn (UpgradeRequest $item) => [
+                    'id' => $item->id,
+                    'requested' => $item->requested_grade->label(),
+                    'status' => $item->status,
+                    'status_label' => $item->statusLabel(),
+                    'approved' => $item->approved_grade?->label(),
+                    'sent' => $item->created_at->format('j M Y'),
+                    'note' => $item->decision_note,
+                    'url' => route('admin.upgrade-requests.show', $item),
+                ]),
             // The grades it can be approved at, with today's price for each.
             'options' => $upgradeRequest->isPending() ? collect(Upgrades::higherGrades($membership))->reverse()->values()->map(fn (Grade $grade) => [
                 'value' => $grade->value,
@@ -118,6 +172,21 @@ class UpgradeRequestController extends Controller
                 'price' => Upgrades::quote($membership, $grade),
             ]) : [],
         ]);
+    }
+
+    /**
+     * Asking for more than the next grade up (Graduate to Fellow, say).
+     */
+    private static function skips(UpgradeRequest $item): bool
+    {
+        $order = array_map(fn (Grade $grade) => $grade->value, array_reverse(Grade::cases()));
+
+        return (int) array_search($item->requested_grade->value, $order, true) - (int) array_search($item->current_grade->value, $order, true) > 1;
+    }
+
+    private static function daysWaiting(UpgradeRequest $item): int
+    {
+        return (int) $item->created_at->startOfDay()->diffInDays(now()->startOfDay(), absolute: true);
     }
 
     public function decide(Request $request, UpgradeRequest $upgradeRequest): RedirectResponse

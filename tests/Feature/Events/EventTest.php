@@ -5,6 +5,7 @@ namespace Tests\Feature\Events;
 use App\Enums\Events\EventStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\State;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -70,6 +71,92 @@ class EventTest extends TestCase
         $event->forceFill(['slug' => Event::uniqueSlug($event->title, CarbonImmutable::parse($event->starts_at)), 'status' => EventStatus::Published, 'published_at' => now()])->save();
 
         return $event;
+    }
+
+    public function test_the_list_leads_with_the_next_event_and_filters_by_format_kind_and_chapter(): void
+    {
+        $lagos = State::query()->where('slug', 'lagos')->value('id');
+        $this->event(['title' => 'Data cleaning webinar']);
+        $this->event(['title' => 'Proposal writing workshop', 'kind' => 'workshop', 'format' => 'in_person', 'access' => 'open', 'public_price' => 15000, 'member_price' => 10000,
+            'venue' => 'Yaba', 'state_id' => $lagos, 'online_link' => null, 'capacity' => 30, 'starts_at' => '2027-02-10 10:00', 'ends_at' => '2027-02-10 16:00']);
+        $cancelled = $this->event(['title' => 'Ethics forum', 'kind' => 'forum', 'starts_at' => '2027-01-05 10:00', 'ends_at' => '2027-01-05 12:00']);
+        $cancelled->forceFill(['status' => EventStatus::Cancelled, 'cancelled_at' => now()])->save();
+
+        // The soonest event going ahead leads, even with a cancelled one before it; the rest go by month.
+        $this->get(route('events.index'))->assertOk()
+            ->assertViewHas('next', fn (?Event $event) => $event?->title === 'Data cleaning webinar')
+            ->assertViewHas('months', fn ($months) => $months->keys()->all() === ['January 2027', 'February 2027'])
+            ->assertSee('30 places left')
+            ->assertSee('Cancelled');
+
+        $titles = fn (array $query) => (function () use ($query) {
+            $view = $this->get(route('events.index', $query));
+
+            return collect([$view->viewData('next')])->filter()->merge($view->viewData('months')->flatten())->pluck('title')->all();
+        })();
+
+        $this->assertSame(['Data cleaning webinar', 'Ethics forum'], $titles(['format' => 'online']));
+        $this->assertSame(['Proposal writing workshop'], $titles(['format' => 'in_person']));
+        $this->assertSame(['Proposal writing workshop'], $titles(['kind' => 'workshop']));
+        $this->assertSame(['Proposal writing workshop'], $titles(['chapter' => $lagos]));
+        $this->get(route('events.index', ['kind' => 'webinar', 'format' => 'in_person']))->assertSee('Nothing coming up matches.')->assertSee('Showing webinars in person.');
+    }
+
+    public function test_an_event_goes_into_a_calendar_without_its_online_link(): void
+    {
+        $event = $this->event(['title' => 'Data cleaning, in R; with care']);
+
+        $response = $this->get(route('events.calendar', $event->slug))->assertOk()->assertHeader('Content-Type', 'text/calendar; charset=utf-8');
+        $body = (string) $response->getContent();
+        $this->assertStringContainsString("SUMMARY:Data cleaning\\, in R\\; with care\r\n", $body);
+        // 2:00 pm in Lagos is 1:00 pm UTC.
+        $this->assertStringContainsString('DTSTART:20270120T130000Z', $body);
+        $this->assertStringNotContainsString('meet.example.test', $body);
+        foreach (explode("\r\n", $body) as $line) {
+            $this->assertLessThanOrEqual(75, strlen($line));
+        }
+
+        // Not for events that are over or cancelled.
+        $this->travelTo(CarbonImmutable::parse('2027-01-21 10:00', 'Africa/Lagos'));
+        $this->get(route('events.calendar', $event->slug))->assertNotFound();
+    }
+
+    public function test_the_event_page_shows_directions_for_a_venue_and_places_left(): void
+    {
+        $event = $this->event(['format' => 'in_person', 'access' => 'open', 'public_price' => 5000, 'venue' => 'Yaba Tech', 'online_link' => null,
+            'state_id' => State::query()->where('slug', 'lagos')->value('id'), 'capacity' => 25]);
+
+        $this->get(route('events.show', $event->slug))->assertOk()
+            ->assertSee('https://www.google.com/maps/search/?api=1&amp;query=Yaba%20Tech%2C%20Lagos%2C%20Nigeria', false)
+            ->assertSee('25 in all, 25 left')
+            ->assertSee('Add to calendar');
+    }
+
+    public function test_the_staff_list_shows_sign_ups_timing_attendance_and_searches(): void
+    {
+        $staff = $this->staff();
+        $event = $this->event(['title' => 'Proposal clinic', 'capacity' => 10, 'starts_at' => '2026-12-07 10:00', 'ends_at' => '2026-12-07 16:00']);
+        foreach (range(1, 9) as $i) {
+            $registration = new EventRegistration(['event_id' => $event->id, 'user_id' => User::factory()->create()->id, 'rate' => 'member', 'price' => 0]);
+            $registration->forceFill(['status' => $i <= 7 ? 'confirmed' : 'awaiting_payment', 'confirmed_at' => $i <= 7 ? now() : null])->save();
+        }
+        $this->event(['title' => 'Data cleaning webinar']);
+
+        $this->actingAs($staff)->get(route('admin.events.index', ['search' => 'clinic']))->assertInertia(fn (Assert $page) => $page
+            ->has('events.data', 1)
+            ->where('search', 'clinic')
+            ->where('events.data.0.placed', 7)
+            ->where('events.data.0.awaiting', 2)
+            ->where('events.data.0.days', 6)
+            ->where('events.data.0.place', 'Online')
+            ->where('events.data.0.registrations_url', route('admin.events.registrations', $event)));
+
+        // After it: how many of those confirmed attended.
+        EventRegistration::query()->where('event_id', $event->id)->where('status', 'confirmed')->limit(3)->update(['attended_at' => now()]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-08 10:00', 'Africa/Lagos'));
+        $this->get(route('admin.events.index', ['show' => 'past']))->assertInertia(fn (Assert $page) => $page
+            ->where('events.data.0.attended', 3)
+            ->where('events.data.0.days', -1));
     }
 
     public function test_staff_create_a_draft_then_publish_it(): void

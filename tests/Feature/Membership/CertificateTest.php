@@ -32,6 +32,9 @@ class CertificateTest extends TestCase
         $this->get(route('membership.certificate'))
             ->assertOk()
             ->assertSee('Certificate of Membership')
+            // The print panel: settings to choose and the member's own check link to copy.
+            ->assertSee('In the print window, choose')
+            ->assertSee('value="'.$member->verifyUrl().'"', false)
             ->assertSee('Ngozi Eze')
             ->assertSee('Fellow')
             ->assertSee('OASIS/FEL/2026/0003')
@@ -44,6 +47,10 @@ class CertificateTest extends TestCase
         $this->get(route('membership.card'))
             ->assertOk()
             ->assertSee('Member card')
+            // The card's panel: show it full screen, print at 100%, and the check link.
+            ->assertSee('Show the card')
+            ->assertSee('not "fit to page"', false)
+            ->assertSee('value="'.$member->verifyUrl().'"', false)
             ->assertSee('Ngozi Eze')
             ->assertSee('OASIS/FEL/2026/0003')
             ->assertDontSee('Not current');

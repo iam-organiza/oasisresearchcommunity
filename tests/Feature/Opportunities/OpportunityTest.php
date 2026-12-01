@@ -98,7 +98,7 @@ class OpportunityTest extends TestCase
         $this->get(route('opportunities.show', $item->slug))->assertNotFound();
 
         $this->actingAs($editor)->post(route('admin.opportunities.publish', $item))->assertSessionHasNoErrors();
-        $this->get(route('opportunities.index'))->assertOk()->assertSee('Doctoral research fellowship')->assertSee('Closes 31 January 2027');
+        $this->get(route('opportunities.index'))->assertOk()->assertSee('Doctoral research fellowship')->assertSee('31 Jan')->assertSee('New');
         $this->get(route('opportunities.show', $item->slug))->assertOk()
             ->assertSee('Open to Nigerian graduates.')->assertSee('https://apply.example.test/fellowship', false);
 
@@ -118,12 +118,69 @@ class OpportunityTest extends TestCase
         ]))->assertSessionHasErrors('apply_url');
     }
 
+    public function test_the_page_leads_with_the_deadline_and_offers_it_as_a_calendar_reminder(): void
+    {
+        $open = $this->published(['title' => 'Doctoral research fellowship', 'closes_on' => '2026-12-03']);
+        $this->get(route('opportunities.show', $open->slug))->assertOk()
+            ->assertSee('Thu 3 Dec 2026')->assertSee('Closes in 2 days')
+            ->assertSee('Apply on their website')->assertSee('Add the deadline to your calendar');
+
+        $ics = (string) $this->get(route('opportunities.calendar', $open->slug))->assertOk()
+            ->assertHeader('Content-Type', 'text/calendar; charset=utf-8')->getContent();
+        $this->assertStringContainsString("DTSTART;VALUE=DATE:20261203\r\n", $ics);
+        $this->assertStringContainsString('SUMMARY:Closes: Doctoral research fellowship', $ics);
+
+        // Members-only: visitors get the gate and no reminder; members get both.
+        $locked = $this->published(['title' => 'Members grant', 'members_only' => true]);
+        $this->get(route('opportunities.show', $locked->slug))->assertSee('Sign in to see it')->assertSee('Join OASIS')->assertDontSee('Add the deadline');
+        $this->get(route('opportunities.calendar', $locked->slug))->assertNotFound();
+        $this->actingAs($this->member())->get(route('opportunities.calendar', $locked->slug))->assertOk();
+        auth()->logout();
+
+        // Closed: says so, points to what is open, and no reminder.
+        $this->travelTo(CarbonImmutable::parse('2026-12-05 09:00', 'Africa/Lagos'));
+        $this->get(route('opportunities.show', $open->slug))->assertSee('Applications have closed.')->assertSee('See scholarships open now')->assertDontSee('Apply on their website');
+        $this->get(route('opportunities.calendar', $open->slug))->assertNotFound();
+    }
+
+    public function test_the_staff_list_shows_days_left_links_and_searches(): void
+    {
+        $item = $this->published(['title' => 'Doctoral research fellowship', 'organisation' => 'Ahmadu Bello University', 'closes_on' => '2026-12-08']);
+        $this->published(['title' => 'Field data officer', 'organisation' => 'NCDC']);
+
+        $this->actingAs($this->editor())->get(route('admin.opportunities.index', ['search' => 'ahmadu']))->assertInertia(fn (Assert $page) => $page
+            ->has('items.data', 1)
+            ->where('search', 'ahmadu')
+            ->where('items.data.0.days', 7)
+            ->where('items.data.0.status', 'published')
+            ->where('items.data.0.public_url', route('opportunities.show', $item->slug)));
+        $this->get(route('admin.opportunities.index', ['search' => 'nothing like it']))->assertInertia(fn (Assert $page) => $page->has('items.data', 0));
+    }
+
+    public function test_the_board_filters_by_kind_with_counts(): void
+    {
+        $this->published(['title' => 'Doctoral research fellowship', 'kind' => 'scholarship']);
+        $this->published(['title' => 'Field data officer', 'kind' => 'job']);
+        $this->published(['title' => 'Survey analyst', 'kind' => 'job']);
+
+        $this->get(route('opportunities.index'))->assertOk()
+            ->assertViewHas('total', 3)
+            ->assertViewHas('kinds', fn ($kinds) => $kinds->map(fn ($row) => $row['kind']->value.':'.$row['count'])->all() === ['scholarship:1', 'job:2'])
+            ->assertSee('Scholarships')->assertSee('Jobs');
+        $this->get(route('opportunities.index', ['kind' => 'job']))->assertOk()
+            ->assertSee('Field data officer')->assertSee('Survey analyst')->assertDontSee('Doctoral research fellowship');
+        $this->get(route('opportunities.index', ['kind' => 'grant']))->assertOk()->assertSee('No grants are open right now.');
+        $this->get(route('opportunities.index', ['kind' => 'nonsense']))->assertOk()->assertSee('Doctoral research fellowship');
+    }
+
     public function test_members_only_details_are_hidden_from_everyone_else(): void
     {
         $item = $this->published(['members_only' => true]);
 
         $this->get(route('opportunities.index'))->assertSee('Doctoral research fellowship')->assertSee('Members only')
-            ->assertDontSee('Three years of funding');
+            ->assertDontSee('Three years of funding')
+            ->assertSee('The details and how to apply are for current members.')
+            ->assertSee(route('opportunities.sign-in', $item->slug), false);
         $this->get(route('opportunities.show', $item->slug))->assertOk()->assertSee('For OASIS members')
             ->assertDontSee('Open to Nigerian graduates.')->assertDontSee('apply.example.test');
         $this->get(route('opportunities.sign-in', $item->slug))->assertRedirect(route('login'));
@@ -139,7 +196,7 @@ class OpportunityTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2027-02-01 09:00', 'Africa/Lagos'));
 
         $this->get(route('opportunities.index'))->assertDontSee('Doctoral research fellowship')->assertSee('Nothing is open right now.');
-        $this->get(route('opportunities.show', $item->slug))->assertOk()->assertSee('This opportunity closed on 31 January 2027')
+        $this->get(route('opportunities.show', $item->slug))->assertOk()->assertSee('Closed on')->assertSee('Sun 31 Jan 2027')->assertSee('Applications have closed.')
             ->assertDontSee('Apply on their website');
         $this->actingAs($this->editor())->get(route('admin.opportunities.index', ['show' => 'closed']))
             ->assertInertia(fn (Assert $page) => $page->where('counts.closed', 1)->where('counts.open', 0));
@@ -158,12 +215,44 @@ class OpportunityTest extends TestCase
         $this->get(route('opportunities.show', $item->slug))->assertNotFound();
 
         $this->actingAs($editor)->get(route('admin.opportunities.index', ['show' => 'suggested']))
-            ->assertInertia(fn (Assert $page) => $page->where('counts.suggested', 1)->where('items.data.0.suggested_by', $member->name));
+            ->assertInertia(fn (Assert $page) => $page->where('counts.suggested', 1)->where('items.data.0.suggested_by', $member->name)
+                ->where('items.data.0.sent_days', 0)
+                ->where('items.data.0.public_url', null));
 
         $this->actingAs($editor)->post(route('admin.opportunities.publish', $item))->assertSessionHasNoErrors();
         Notification::assertSentTo($member, SuggestionPublished::class);
         $this->actingAs($member)->get(route('membership.opportunities.suggest'))
             ->assertInertia(fn (Assert $page) => $page->where('suggestions.0.status_label', 'On the board'));
+    }
+
+    public function test_a_suggestion_carries_a_note_and_the_same_link_is_not_taken_twice(): void
+    {
+        $editor = $this->editor();
+        $member = $this->member();
+        $this->published(['apply_url' => 'https://apply.example.test/fellowship']);
+
+        // The same call, written differently, is already on the board.
+        $this->actingAs($member)->post(route('membership.opportunities.suggest.store'), $this->form(['apply_url' => 'https://www.Apply.example.test/fellowship/']))
+            ->assertSessionHasErrors(['apply_url' => 'This is already on the board as "Doctoral research fellowship in public health".']);
+
+        // A new one, with a note for the editors.
+        $this->post(route('membership.opportunities.suggest.store'), $this->form([
+            'title' => 'Malaria field fellowship', 'apply_url' => 'https://apply.example.test/malaria',
+            'suggestion_note' => 'Shared on the NIMR mailing list this week.',
+        ]))->assertSessionHasNoErrors();
+        $item = Opportunity::query()->where('title', 'Malaria field fellowship')->sole();
+        $this->assertSame('Shared on the NIMR mailing list this week.', $item->suggestion_note);
+        Notification::assertSentTo($editor, OpportunitySuggested::class, fn (OpportunitySuggested $mail) => str_contains(json_encode($mail->toMail($editor)->viewData) ?: '', 'NIMR mailing list'));
+
+        // Sent again by someone else: the editors already have it.
+        $this->actingAs($this->member())->post(route('membership.opportunities.suggest.store'), $this->form(['apply_url' => 'https://apply.example.test/malaria']))
+            ->assertSessionHasErrors(['apply_url' => 'The editors already have this one, as "Malaria field fellowship".']);
+
+        $this->actingAs($member)->get(route('membership.opportunities.suggest'))->assertInertia(fn (Assert $page) => $page
+            ->where('suggestions.0.days', 0)
+            ->where('open.0.key', 'apply.example.test/fellowship'));
+        $this->actingAs($editor)->get(route('admin.opportunities.edit', $item))->assertInertia(fn (Assert $page) => $page
+            ->where('opportunity.suggestion_note', 'Shared on the NIMR mailing list this week.'));
     }
 
     public function test_editors_decline_a_suggestion_with_a_reason(): void

@@ -54,6 +54,16 @@ class MemberPost extends Model
     }
 
     /**
+     * The editor who published it, asked for changes or declined it.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function decider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    /**
      * @return BelongsTo<Post, $this>
      */
     public function post(): BelongsTo

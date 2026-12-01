@@ -125,7 +125,24 @@ class MemberPostTest extends TestCase
         $this->actingAs($editor)->get(route('admin.member-posts.index'))->assertInertia(fn (Assert $page) => $page
             ->component('admin/member-posts/index')
             ->where('counts.waiting', 1)
-            ->where('posts.data.0.grade', 'Fellow'));
+            ->where('posts.data.0.grade', 'Fellow')
+            ->where('posts.data.0.first', true)
+            ->where('posts.data.0.days', 0)
+            ->where('posts.data.0.minutes', fn ($minutes) => $minutes >= 1)
+            ->where('stale_after', 7));
+        $this->actingAs($editor)->get(route('admin.member-posts.index', ['search' => 'Nwosu']))
+            ->assertInertia(fn (Assert $page) => $page->where('search', 'Nwosu')->has('posts.data', 1));
+        $this->actingAs($editor)->get(route('admin.member-posts.index', ['search' => 'nobody here']))
+            ->assertInertia(fn (Assert $page) => $page->has('posts.data', 0));
+
+        $this->actingAs($editor)->get(route('admin.member-posts.show', $memberPost))->assertInertia(fn (Assert $page) => $page
+            ->component('admin/member-posts/show')
+            ->where('post.days', 0)
+            ->where('post.stale_after', 7)
+            ->where('post.minutes', fn ($minutes) => $minutes >= 1)
+            ->where('post.writer.member_since', today()->format('Y'))
+            ->where('published_count', 0)
+            ->has('earlier', 0));
 
         $this->actingAs($editor)->post(route('admin.member-posts.publish', $memberPost), ['post_category_id' => $category->id])->assertSessionHasNoErrors();
 
@@ -136,10 +153,20 @@ class MemberPostTest extends TestCase
         $this->assertSame($category->id, $post->post_category_id);
         $this->assertSame(MemberPostStatus::Published, $memberPost->refresh()->status);
         Notification::assertSentTo($member, MemberPostPublished::class);
+        $this->actingAs($editor)->get(route('admin.member-posts.index', ['show' => 'published']))
+            ->assertInertia(fn (Assert $page) => $page->where('posts.data.0.public_url', route('posts.show', $post->slug))
+                ->where('posts.data.0.first', false)
+                ->where('posts.data.0.decided_days', 0));
 
         $this->get(route('posts.show', $post->slug))->assertOk()->assertSee('Amaka Nwosu')->assertSee('Fellow');
         $this->actingAs($member)->get(route('membership.posts.index'))
-            ->assertInertia(fn (Assert $page) => $page->where('posts.0.public_url', route('posts.show', $post->slug)));
+            ->assertInertia(fn (Assert $page) => $page->where('posts.0.public_url', route('posts.show', $post->slug))
+                ->where('posts.0.published_on', $post->published_at?->format('j M Y'))
+                ->where('posts.0.comments', 0)
+                ->where('posts.0.waiting_days', null)
+                ->where('posts.0.words', fn ($words) => $words >= 150)
+                ->where('min_words', 150)
+                ->where('max_waiting', 3));
     }
 
     public function test_staff_posts_have_no_grade_on_the_byline(): void
@@ -163,6 +190,9 @@ class MemberPostTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame(MemberPostStatus::ChangesRequested, $post->refresh()->status);
         Notification::assertSentTo($member, MemberPostChangesRequested::class);
+        $this->actingAs($editor)->get(route('admin.member-posts.index', ['show' => 'changes']))
+            ->assertInertia(fn (Assert $page) => $page->where('posts.data.0.note', 'Add a worked example.')
+                ->where('posts.data.0.decider', $editor->name));
 
         // The member sees the note, changes it and sends it again.
         $this->actingAs($member)->get(route('membership.posts.edit', $post))
@@ -172,6 +202,15 @@ class MemberPostTest extends TestCase
         $this->actingAs($editor)->post(route('admin.member-posts.decide', $post), ['decision' => 'decline', 'note' => 'We covered this last month.']);
         $this->assertSame(MemberPostStatus::Declined, $post->refresh()->status);
         Notification::assertSentTo($member, MemberPostDeclined::class);
+
+        // A later post shows the editors this one and why it was declined; drafts stay private.
+        $this->actingAs($member)->post(route('membership.posts.store'), $this->form(['title' => 'A second try', 'send' => true]));
+        $this->actingAs($member)->post(route('membership.posts.store'), $this->form(['title' => 'Still a draft']));
+        $second = MemberPost::query()->where('title', 'A second try')->sole();
+        $this->actingAs($editor)->get(route('admin.member-posts.show', $second))->assertInertia(fn (Assert $page) => $page
+            ->has('earlier', 1)
+            ->where('earlier.0.status', 'declined')
+            ->where('earlier.0.note', 'We covered this last month.'));
         $this->assertSame(0, Post::query()->count());
     }
 

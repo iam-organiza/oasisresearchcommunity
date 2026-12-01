@@ -83,7 +83,18 @@ class ServiceRequestTest extends TestCase
 
         $this->actingAs($registrar)->get(route('admin.service-requests.index'))->assertInertia(fn (Assert $page) => $page
             ->component('admin/service-requests/index')
-            ->where('counts.to_quote', 1));
+            ->where('counts.to_quote', 1)
+            ->where('items.data.0.days', 0)
+            ->where('items.data.0.due_in', (int) today()->diffInDays(CarbonImmutable::parse('2027-01-15'), false))
+            ->where('items.data.0.summary', fn ($summary) => str_starts_with($summary, substr(self::DETAILS, 0, 20)))
+            ->where('stale_after', 7)
+            ->where('due_soon', 7));
+        foreach (['SR-0001', 'sr1', $member->last_name] as $term) {
+            $this->actingAs($registrar)->get(route('admin.service-requests.index', ['search' => $term]))
+                ->assertInertia(fn (Assert $page) => $page->has('items.data', 1));
+        }
+        $this->actingAs($registrar)->get(route('admin.service-requests.index', ['search' => 'SR-0002']))
+            ->assertInertia(fn (Assert $page) => $page->has('items.data', 0));
 
         // The Registrar quotes at the member rate.
         $this->actingAs($registrar)->post(route('admin.service-requests.quote', $request), ['quote_amount' => '', 'quote_note' => ''])
@@ -103,6 +114,8 @@ class ServiceRequestTest extends TestCase
         $this->assertSame(60000, $charge->amount);
         $this->assertSame('Service: Digitisation (SR-0001)', $charge->label());
         Notification::assertSentTo($registrar, ServiceQuoteAccepted::class);
+        $this->actingAs($registrar)->get(route('admin.service-requests.index', ['show' => 'to_pay']))
+            ->assertInertia(fn (Assert $page) => $page->where('items.data.0.balance', 60000)->where('items.data.0.days', 0));
 
         // Paid by bank transfer: in progress. Voiding the payment puts it back.
         $payment = Account::recordPayment($charge, 60000, PaymentMethod::BankTransfer, CarbonImmutable::now(), $registrar);
@@ -116,11 +129,40 @@ class ServiceRequestTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame(RequestStatus::Completed, $request->refresh()->status);
         Notification::assertSentTo($member, ServiceCompleted::class);
+        $this->actingAs($registrar)->get(route('admin.service-requests.show', $request))->assertInertia(fn (Assert $page) => $page
+            ->component('admin/service-requests/show')
+            ->where('item.timeline.0.label', 'Sent by the member')
+            ->where('item.timeline.1.label', 'Quoted ₦60,000')
+            ->where('item.timeline.2.label', 'Quote accepted')
+            // The voided payment is left out; only the one that stands shows.
+            ->where('item.timeline.3.label', 'Paid ₦60,000')
+            ->where('item.timeline.4.label', 'Completed')
+            ->where('item.timeline.4.detail', 'The files are in the shared folder we emailed you.')
+            ->has('item.timeline', 5)
+            ->has('others', 0)
+            ->has('recent_quotes', 0));
+
+        // A second request from the same member sees the first as a price to compare and in their history.
+        $second = $this->ask($member);
+        $this->actingAs($registrar)->get(route('admin.service-requests.show', $second))->assertInertia(fn (Assert $page) => $page
+            ->where('item.timeline.1.label', 'Quote')
+            ->where('item.timeline.1.done', false)
+            ->where('item.days', 0)
+            ->where('others.0.reference', 'SR-0001')
+            ->where('recent_quotes.0.quote', 60000));
+
+        $this->actingAs($registrar)->get(route('admin.service-requests.index', ['show' => 'closed']))
+            ->assertInertia(fn (Assert $page) => $page->where('items.data.0.note', 'The files are in the shared folder we emailed you.')
+                ->where('items.data.0.due_in', null)
+                ->where('items.data.0.closed', today()->format('j M Y')));
 
         $this->actingAs($member)->get(route('membership.services.index'))->assertInertia(fn (Assert $page) => $page
             ->component('membership/services')
             ->where('requests.0.status', 'completed')
-            ->where('requests.0.completion_note', 'The files are in the shared folder we emailed you.'));
+            ->where('requests.0.completion_note', 'The files are in the shared folder we emailed you.')
+            ->where('requests.0.quoted', $request->quoted_at?->format('j M'))
+            ->where('requests.0.paid', today()->format('j M'))
+            ->where('requests.0.done', $request->completed_at?->format('j M Y')));
     }
 
     public function test_a_member_can_withdraw_or_turn_down_the_quote(): void

@@ -8,8 +8,11 @@ use App\Membership\MemberPosts;
 use App\Models\MemberPost;
 use App\Models\PostCategory;
 use App\Support\ArticleHtml;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -27,30 +30,60 @@ class MemberPostController extends Controller
         'declined' => MemberPostStatus::Declined,
     ];
 
+    /** Posts waiting longer than this are marked, as in the upgrade queue. */
+    public const STALE_DAYS = 7;
+
     public function index(Request $request): Response
     {
         $show = array_key_exists((string) $request->query('show'), self::TABS) ? (string) $request->query('show') : 'waiting';
+        $search = Str::limit(trim((string) $request->query('search', '')), 100, '');
 
         $posts = MemberPost::query()->where('status', self::TABS[$show]->value)
-            ->with(['user.membership'])
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                ->where('title', 'like', "%{$search}%")
+                ->orWhereHas('user', fn (Builder $user) => $user
+                    ->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%"))))
+            ->with(['user.membership', 'decider', 'post'])
             ->orderBy($show === 'waiting' ? 'submitted_at' : 'decided_at', $show === 'waiting' ? 'asc' : 'desc')
             ->paginate(25)
-            ->withQueryString()
-            ->through(fn (MemberPost $post) => [
-                'id' => $post->id,
-                'title' => $post->title,
-                'writer' => $post->user->name,
-                'grade' => $post->user->membership?->grade->label(),
-                'words' => $post->wordCount(),
-                'sent' => $post->submitted_at?->format('j M Y'),
-                'url' => route('admin.member-posts.show', $post),
-            ]);
+            ->withQueryString();
+
+        // Writers with nothing published yet get a "First post" mark.
+        $published = MemberPost::query()->where('status', MemberPostStatus::Published->value)
+            ->whereIn('user_id', $posts->getCollection()->pluck('user_id')->unique())
+            ->distinct()->pluck('user_id')->flip();
+
+        $posts->through(fn (MemberPost $post) => [
+            'id' => $post->id,
+            'title' => $post->title,
+            'writer' => $post->user->name,
+            'grade' => $post->user->membership?->grade->label(),
+            'first' => ! $published->has($post->user_id),
+            'words' => $post->wordCount(),
+            'minutes' => max(1, (int) ceil($post->wordCount() / 200)),
+            'days' => $post->submitted_at ? self::daysSince($post->submitted_at) : null,
+            'sent' => $post->submitted_at?->format('j M Y'),
+            'decided' => $post->decided_at?->format('j M Y'),
+            'decided_days' => $post->decided_at ? self::daysSince($post->decided_at) : null,
+            'decider' => $post->decider?->name,
+            'note' => $post->editor_note,
+            'public_url' => $post->post?->isLive() ? route('posts.show', $post->post->slug) : null,
+            'url' => route('admin.member-posts.show', $post),
+        ]);
 
         return Inertia::render('admin/member-posts/index', [
             'posts' => $posts,
             'show' => $show,
+            'search' => $search,
+            'stale_after' => self::STALE_DAYS,
             'counts' => collect(self::TABS)->map(fn (MemberPostStatus $status) => MemberPost::query()->where('status', $status->value)->count()),
         ]);
+    }
+
+    private static function daysSince(CarbonInterface $moment): int
+    {
+        return (int) $moment->startOfDay()->diffInDays(now()->startOfDay(), absolute: true);
     }
 
     public function show(MemberPost $memberPost): Response
@@ -70,17 +103,39 @@ class MemberPostController extends Controller
                 'status_label' => $memberPost->status->label(),
                 'note' => $memberPost->editor_note,
                 'sent' => $memberPost->submitted_at?->format('j M Y, g:i a'),
+                'days' => $memberPost->submitted_at ? self::daysSince($memberPost->submitted_at) : null,
+                'stale_after' => self::STALE_DAYS,
+                // The same rule the published post uses.
+                'minutes' => max(1, (int) ceil($memberPost->wordCount() / 200)),
                 'post_category_id' => $memberPost->post_category_id ? (string) $memberPost->post_category_id : '',
                 'writer' => [
                     'name' => $memberPost->user->name,
                     'grade' => $membership?->grade->label(),
                     'number' => $membership?->number,
                     'chapter' => $membership?->state?->name,
+                    'member_since' => $membership?->joined_on->format('Y'),
                     'account_url' => route('admin.accounts.show', $memberPost->user_id),
                 ],
                 'edit_post_url' => $memberPost->post ? route('admin.posts.edit', $memberPost->post) : null,
                 'public_url' => $memberPost->post?->isLive() ? route('posts.show', $memberPost->post->slug) : null,
             ],
+            // The writer's other posts the editors have seen, newest first.
+            'earlier' => MemberPost::query()->where('user_id', $memberPost->user_id)
+                ->whereKeyNot($memberPost->id)
+                ->where('status', '!=', MemberPostStatus::Draft->value)
+                ->with('post')
+                ->latest('submitted_at')->limit(5)->get()
+                ->map(fn (MemberPost $earlier) => [
+                    'id' => $earlier->id,
+                    'title' => $earlier->title,
+                    'status' => $earlier->status->value,
+                    'status_label' => $earlier->status->label(),
+                    'date' => ($earlier->decided_at ?? $earlier->submitted_at)?->format('j M Y'),
+                    'note' => $earlier->status === MemberPostStatus::Published ? null : $earlier->editor_note,
+                    'url' => route('admin.member-posts.show', $earlier),
+                ]),
+            'published_count' => MemberPost::query()->where('user_id', $memberPost->user_id)
+                ->where('status', MemberPostStatus::Published->value)->count(),
             'categories' => PostCategory::query()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (PostCategory $category) => ['value' => (string) $category->id, 'label' => $category->name]),
         ]);

@@ -104,7 +104,12 @@ class EventRegistrationTest extends TestCase
         });
         $this->actingAs($member)->get(route('membership.events'))->assertInertia(fn (Assert $page) => $page
             ->where('upcoming.0.status', 'confirmed')
-            ->where('upcoming.0.online_link', 'https://meet.example.test/proposal'));
+            ->where('upcoming.0.online_link', 'https://meet.example.test/proposal')
+            // What the "Next up" band needs: how soon, the calendar file and the CPD hours.
+            ->where('upcoming.0.days', (int) now()->startOfDay()->diffInDays($event->starts_at->startOfDay(), absolute: false))
+            ->where('upcoming.0.calendar_url', route('events.calendar', $event->slug))
+            ->where('upcoming.0.cpd_hours', fn ($hours) => (float) $hours === (float) $event->cpd_hours)
+            ->where('cpd_url', route('membership.cpd')));
 
         // Registering again hands back the same place.
         $this->actingAs($member)->get(route('events.show', $event->slug))->assertSee('Your place is confirmed');
@@ -220,6 +225,42 @@ class EventRegistrationTest extends TestCase
         $this->artisan('events:remind')->assertSuccessful();
         $this->artisan('events:remind')->assertSuccessful();
         Notification::assertSentToTimes($person, EventReminder::class, 1);
+    }
+
+    public function test_staff_get_the_list_a_to_z_with_what_is_owed_and_can_download_it(): void
+    {
+        $staff = User::factory()->create();
+        $staff->forceFill(['role' => UserRole::Registrar])->save();
+        $event = $this->event(['member_price' => 0, 'public_price' => 0]);
+        $zara = User::factory()->create(['first_name' => 'Zara', 'last_name' => 'Yusuf']);
+        $ade = User::factory()->create(['first_name' => '=SUM(A1)', 'last_name' => 'Ade']);
+        foreach ([$zara, $ade] as $user) {
+            $this->actingAs($user)->post(route('events.register', $event->slug));
+        }
+        $paid = $this->event(['title' => 'Paid workshop']);
+        $this->actingAs($payer = $this->member())->post(route('events.register', $paid->slug));
+        $this->travel(3)->days();
+
+        $this->actingAs($staff)->get(route('admin.events.registrations', $event))->assertInertia(fn (Assert $page) => $page
+            ->where('registrations.0.sort_name', 'Ade, =SUM(A1)')
+            ->where('registrations.1.sort_name', 'Yusuf, Zara')
+            ->where('registrations.0.member', false)
+            ->where('event.export_url', route('admin.events.registrations.export', $event)));
+        $this->get(route('admin.events.registrations', ['event' => $paid, 'show' => 'awaiting_payment']))->assertInertia(fn (Assert $page) => $page
+            ->where('registrations.0.days_owed', 3)
+            ->where('registrations.0.owed', 10000));
+
+        $csv = $this->get(route('admin.events.registrations.export', $event))->assertOk()->streamedContent();
+        $lines = explode("\n", trim($csv));
+        $this->assertCount(3, $lines);
+        // A name that looks like a formula is kept as text.
+        $this->assertStringStartsWith("Ade,'=SUM(A1)", $lines[1]);
+
+        $this->get(route('admin.events.registrations.sheet', $event))->assertOk()->assertSee('Yusuf, Zara')->assertSee('2 places confirmed');
+
+        // Staff only.
+        $this->actingAs($payer)->get(route('admin.events.registrations.export', $event))->assertForbidden();
+        $this->actingAs($payer)->get(route('admin.events.registrations.sheet', $event))->assertForbidden();
     }
 
     public function test_registration_closes_when_the_event_starts(): void

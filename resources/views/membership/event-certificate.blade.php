@@ -124,10 +124,30 @@
     </article>
 @endsection
 
-@section('print_note')
-    <p class="mt-8">
-        To print or save it: choose <strong>A4</strong>, <strong>landscape</strong>, margins <strong>none</strong>, and turn on <strong>background graphics</strong> if your browser asks.
-        Choose <strong>Save as PDF</strong> as the printer to keep a copy.
-    </p>
-    <p class="mt-2">Anyone can scan the code to check it is genuine.</p>
+@section('print_panel')
+    <div class="grid gap-4">
+        @include('membership.partials.print-panel', [
+            'settings' => ['<strong>A4</strong> paper', '<strong>Landscape</strong>', 'Margins: <strong>None</strong>', '<strong>Background graphics</strong> on'],
+            'checkUrl' => $checkUrl,
+            'checkText' => 'Anyone with it can see that you attended this event. Add it to your CV, or to LinkedIn below. Scanning the QR code opens the same page.',
+        ])
+
+        <div class="grid gap-4 rounded-card bg-brand-sheet p-6 ring-1 ring-brand-line">
+            <div>
+                <h2 class="font-display text-heading03 font-black">Share it</h2>
+                <p class="mt-1 text-caption01 text-brand-navy/75">Opens LinkedIn's form for adding a certification, with the name, OASIS, the date and the check link filled in where LinkedIn allows.</p>
+                <a href="{{ $linkedinUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-quiet mt-4 min-h-12 w-full">Add to LinkedIn<span class="sr-only"> (opens LinkedIn in a new tab)</span></a>
+                <p class="mt-2 text-caption01 text-brand-navy/70">If a field comes up empty, the certificate code is <strong class="tabular-nums">{{ $registration->certificate_code }}</strong>.</p>
+            </div>
+            @if ($registration->event->cpdLabel())
+                <div class="border-t border-brand-line pt-4">
+                    <p class="font-semibold">{{ $registration->event->cpdLabel() }} on your record</p>
+                    <p class="mt-1 text-caption01 text-brand-navy/75">
+                        Verified on <a href="{{ $cpdUrl }}" class="font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">My CPD</a>,
+                        and on your <a href="{{ $statementUrl }}" class="font-semibold underline decoration-brand-line underline-offset-4 hover:decoration-current">CPD statement</a> for {{ $registration->event->starts_at->format('Y') }}.
+                    </p>
+                </div>
+            @endif
+        </div>
+    </div>
 @endsection

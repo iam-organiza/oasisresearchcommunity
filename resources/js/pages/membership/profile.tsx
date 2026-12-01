@@ -107,20 +107,7 @@ function DirectoryPreview({
         .join(', ');
 
     return (
-        <section
-            aria-labelledby="preview-heading"
-            className="grid gap-4 rounded-card border border-border bg-background p-6"
-        >
-            <div>
-                <h2 id="preview-heading" className="font-semibold">
-                    How other members see you
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                    In the member directory, which only signed-in current
-                    members can open.
-                </p>
-            </div>
-
+        <div className="grid gap-4">
             {!data.listed ? (
                 <p className="flex items-start gap-3 rounded-control bg-muted p-4 text-sm">
                     <EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -177,7 +164,7 @@ function DirectoryPreview({
                     )}
                 </div>
             )}
-        </section>
+        </div>
     );
 }
 
@@ -334,7 +321,7 @@ export default function ResearchProfile({
         event.preventDefault();
         form.put(update.url(), {
             preserveScroll: true,
-            // Save is at the foot of a long form: take them to the first answer to fix.
+            // The form is long: take them to the first answer to fix.
             onError: (found) => {
                 const first = Object.keys(found)[0] ?? '';
                 const publication = first.match(/^publications\.(\d+)\.(\w+)$/);
@@ -534,101 +521,141 @@ export default function ResearchProfile({
                             />
                         </StepGroup>
 
-                        <StepGroup
-                            as="fieldset"
-                            title="The member directory"
-                            description="Only signed-in current members can open the directory. It is never public."
+                        {/* Sticks to the bottom of the screen while the form is in view, so saving is always at hand. */}
+                        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:-mx-0 md:rounded-t-card md:px-5">
+                            <p
+                                role="status"
+                                className="min-w-0 flex-1 text-sm text-muted-foreground"
+                            >
+                                {processing
+                                    ? 'Saving…'
+                                    : form.isDirty
+                                      ? 'You have unsaved changes.'
+                                      : form.recentlySuccessful
+                                        ? 'Saved.'
+                                        : 'All changes saved.'}
+                            </p>
+                            <Button
+                                type="submit"
+                                disabled={processing}
+                                variant={form.isDirty ? 'default' : 'outline'}
+                            >
+                                {processing && <Spinner />}
+                                Save profile
+                            </Button>
+                        </div>
+                    </form>
+
+                    <aside className="-order-1 grid gap-4 @4xl:sticky @4xl:top-6 @4xl:order-none @4xl:max-h-[calc(100dvh-3rem)] @4xl:overflow-y-auto">
+                        <section
+                            aria-labelledby="visibility-heading"
+                            className="grid gap-5 rounded-card border border-border bg-background p-6"
                         >
-                            <div className="grid gap-2">
-                                <Checkbox
-                                    id="listed"
-                                    checked={data.listed}
-                                    onChange={(checked) =>
-                                        form.setData((current) => ({
-                                            ...current,
-                                            listed: checked,
-                                            show_details: checked
-                                                ? current.show_details
-                                                : false,
-                                            share_cv: checked
-                                                ? current.share_cv
-                                                : false,
-                                        }))
-                                    }
+                            <div>
+                                <h2
+                                    id="visibility-heading"
+                                    className="font-semibold"
                                 >
-                                    List me in the member directory: my name,
-                                    grade and chapter.
-                                </Checkbox>
-                                {data.listed && (
+                                    Who sees what
+                                </h2>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    The member directory is only for signed-in
+                                    current members. It is never public.
+                                </p>
+                            </div>
+                            <fieldset>
+                                <legend className="sr-only">
+                                    Your directory choices
+                                </legend>
+                                <div className="grid gap-2">
                                     <Checkbox
-                                        id="show_details"
-                                        checked={data.show_details}
+                                        id="listed"
+                                        checked={data.listed}
                                         onChange={(checked) =>
                                             form.setData((current) => ({
                                                 ...current,
-                                                show_details: checked,
+                                                listed: checked,
+                                                show_details: checked
+                                                    ? current.show_details
+                                                    : false,
                                                 share_cv: checked
                                                     ? current.share_cv
                                                     : false,
                                             }))
                                         }
                                     >
-                                        Also show my work, research areas, ORCID
-                                        iD, links, bio and publications.
+                                        List me in the member directory: my
+                                        name, grade and chapter.
                                     </Checkbox>
-                                )}
-                                {data.listed &&
-                                    data.show_details &&
-                                    (cv ? (
+                                    {data.listed && (
                                         <Checkbox
-                                            id="share_cv"
-                                            checked={data.share_cv}
+                                            id="show_details"
+                                            checked={data.show_details}
                                             onChange={(checked) =>
-                                                setData('share_cv', checked)
+                                                form.setData((current) => ({
+                                                    ...current,
+                                                    show_details: checked,
+                                                    share_cv: checked
+                                                        ? current.share_cv
+                                                        : false,
+                                                }))
                                             }
                                         >
-                                            Let other current members download
-                                            my CV. Only signed-in current
-                                            members can, from your directory
-                                            entry. It is never public. You can
-                                            untick this or remove your CV at any
-                                            time.
+                                            Also show my work, research areas,
+                                            ORCID iD, links, bio and
+                                            publications.
                                         </Checkbox>
-                                    ) : (
-                                        <p className="px-1 text-sm text-muted-foreground">
-                                            Upload a CV above to let other
-                                            members download it.
-                                        </p>
-                                    ))}
-                            </div>
-                        </StepGroup>
-
-                        <div className="flex flex-wrap items-center gap-4 border-t border-border pt-6">
-                            <Button
-                                type="submit"
-                                size="lg"
-                                disabled={processing}
-                            >
-                                {processing && <Spinner />}
-                                Save profile
-                            </Button>
-                            {form.recentlySuccessful && (
-                                <p
-                                    role="status"
-                                    className="text-sm text-muted-foreground"
-                                >
-                                    Saved.
+                                    )}
+                                    {data.listed &&
+                                        data.show_details &&
+                                        (cv ? (
+                                            <Checkbox
+                                                id="share_cv"
+                                                checked={data.share_cv}
+                                                onChange={(checked) =>
+                                                    setData('share_cv', checked)
+                                                }
+                                            >
+                                                Let other current members
+                                                download my CV. Only signed-in
+                                                current members can, from your
+                                                directory entry. It is never
+                                                public. You can untick this or
+                                                remove your CV at any time.
+                                            </Checkbox>
+                                        ) : (
+                                            <p className="px-1 text-sm text-muted-foreground">
+                                                Upload a CV in &ldquo;Your
+                                                CV&rdquo; to let other members
+                                                download it.
+                                            </p>
+                                        ))}
+                                </div>
+                            </fieldset>
+                            <div className="hidden border-t border-border pt-5 @4xl:block">
+                                <p className="mb-3 text-sm font-semibold">
+                                    How other members see you
                                 </p>
-                            )}
-                        </div>
-                    </form>
-
-                    <aside className="grid gap-6 @4xl:sticky @4xl:top-6">
-                        <DirectoryPreview
-                            data={data}
-                            member={member}
-                            hasCv={cv !== null}
-                        />
+                                <DirectoryPreview
+                                    data={data}
+                                    member={member}
+                                    hasCv={cv !== null}
+                                />
+                            </div>
+                            {/* On narrow screens the preview folds away, so the form isn't pushed far down. */}
+                            <details className="group border-t border-border pt-4 @4xl:hidden">
+                                <summary className="cursor-pointer text-sm font-semibold underline-offset-4 hover:underline">
+                                    How other members see you
+                                </summary>
+                                <div className="mt-3">
+                                    <DirectoryPreview
+                                        data={data}
+                                        member={member}
+                                        hasCv={cv !== null}
+                                    />
+                                </div>
+                            </details>
+                        </section>
                         <p className="flex items-start gap-3 px-1 text-sm text-muted-foreground">
                             <Users
                                 className="mt-0.5 size-4 shrink-0"

@@ -71,16 +71,57 @@ final class Opportunities
             throw ValidationException::withMessages(['title' => 'You have '.self::MAX_WAITING.' suggestions waiting for the editors. Please wait for them to be looked at.']);
         }
 
-        $opportunity = new Opportunity(self::validate($request, byStaff: false));
+        $note = $request->validate(
+            ['suggestion_note' => ['nullable', 'string', 'max:1000']],
+            ['suggestion_note.max' => 'Keep the note to 1,000 characters.'],
+        )['suggestion_note'] ?? null;
+        $data = self::validate($request, byStaff: false);
+
+        // The same call already on the board, or already with the editors.
+        if (! empty($data['apply_url']) && ($same = self::sameLink((string) $data['apply_url'])) !== null) {
+            throw ValidationException::withMessages(['apply_url' => $same->isPublished()
+                ? 'This is already on the board as "'.$same->title.'".'
+                : 'The editors already have this one, as "'.$same->title.'".']);
+        }
+
+        $opportunity = new Opportunity($data);
         $opportunity->forceFill([
             'slug' => Opportunity::uniqueSlug($opportunity->title),
             'status' => OpportunityStatus::Suggested,
             'suggested_by' => $user->id,
+            'suggestion_note' => filled($note) ? trim((string) $note) : null,
         ])->save();
 
         MembershipMail::send(self::editors(), new OpportunitySuggested($opportunity));
 
         return $opportunity;
+    }
+
+    /**
+     * A link as compared for duplicates: no scheme, "www." or trailing slash, any case.
+     */
+    public static function linkKey(string $url): string
+    {
+        $key = mb_strtolower(trim($url));
+        $key = (string) preg_replace('#^https?://(www\.)?#', '', $key);
+        $key = (string) preg_replace('#[\#].*$#', '', $key);
+
+        return rtrim($key, '/');
+    }
+
+    /**
+     * An open, waiting or draft opportunity with the same link, if any.
+     */
+    public static function sameLink(string $url): ?Opportunity
+    {
+        $key = self::linkKey($url);
+
+        return Opportunity::query()
+            ->whereIn('status', [OpportunityStatus::Published->value, OpportunityStatus::Suggested->value, OpportunityStatus::Draft->value])
+            ->whereNotNull('apply_url')
+            ->whereDate('closes_on', '>=', today())
+            ->get()
+            ->first(fn (Opportunity $other) => self::linkKey((string) $other->apply_url) === $key);
     }
 
     public static function publish(Opportunity $opportunity): void

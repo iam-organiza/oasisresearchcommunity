@@ -75,12 +75,36 @@ class ChapterPagesTest extends TestCase
         $event->forceFill(['slug' => 'lagos-research-meet-up-jan-2027', 'status' => EventStatus::Published, 'published_at' => now()])->save();
 
         $this->get(route('chapters.index'))->assertOk()
-            ->assertSee('South West')->assertSee('Lagos')->assertSee('2 members')->assertSee('Coordinator: Ngozi Eze');
+            ->assertSee('South West')->assertSee('Lagos')->assertSee('2 members')->assertSee('Coordinator: Ngozi Eze')
+            // The chapter's next event on the list, and on its tile.
+            ->assertSee('Lagos research meet-up, in 50 days')
+            ->assertSee('Lagos: 2 members, coordinator Ngozi Eze, event in 50 days')
+            // Chapters with nothing going on share one line per region.
+            ->assertSee('No members yet:')
+            ->assertDontSee('Your chapter');
+
+        // Find your chapter: the chosen state opens its page; an unknown one stays on the list.
+        $this->get(route('chapters.index', ['state' => 'kano']))->assertRedirect(route('chapters.show', 'kano'));
+        $this->get(route('chapters.index', ['state' => 'nowhere']))->assertOk();
+
+        // A signed-in member is pointed to their own chapter.
+        $this->actingAs($coordinator->user)->get(route('chapters.index'))->assertSee('Your chapter')->assertSee('Open your chapter');
+        auth()->logout();
 
         $this->get(route('chapters.show', 'lagos'))->assertOk()
             ->assertSee('Lagos chapter')->assertSee('Ngozi Eze')->assertSee('Lagos research meet-up')
-            ->assertSee('Current members can see who else is in this chapter.')
-            ->assertDontSee('Bola Ade');
+            ->assertSee('Current members can see who else is in this chapter')
+            ->assertDontSee('Bola Ade')
+            // Visitors are asked to join; the region's other chapters are linked.
+            ->assertSee('Live in Lagos? Join OASIS')->assertSee(route('register'), false)
+            ->assertSee('Other chapters in the South West region')->assertSee(route('chapters.show', 'oyo'), false);
+        // An empty chapter invites its first members.
+        $this->get(route('chapters.show', 'kebbi'))->assertSee('Be among the first members in Kebbi')->assertSee('Not yet appointed');
+        // Its own members are told it is theirs, and are not asked to join.
+        $this->actingAs($coordinator->user)->get(route('chapters.show', 'lagos'))
+            ->assertSee('This is your chapter')->assertDontSee('Join OASIS');
+        $this->get(route('chapters.show', 'kano'))->assertDontSee('This is your chapter')->assertDontSee('Join OASIS');
+        auth()->logout();
         $this->get(route('events.show', $event->slug))->assertSee('Lagos chapter');
         $this->get(route('chapters.show', 'atlantis'))->assertNotFound();
     }
@@ -97,7 +121,7 @@ class ChapterPagesTest extends TestCase
 
         // A signed-in person who is not a current member sees no list.
         $this->actingAs(User::factory()->create())->get(route('chapters.show', 'lagos'))
-            ->assertSee('Current members can see who else is in this chapter.')->assertDontSee('Ngozi Eze');
+            ->assertSee('Current members can see who else is in this chapter')->assertDontSee('Ngozi Eze');
     }
 
     public function test_a_coordinator_shows_only_while_current(): void

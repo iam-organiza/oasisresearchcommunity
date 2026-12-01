@@ -7,6 +7,7 @@ use App\Membership\MemberLookup;
 use App\Models\Membership;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 /**
@@ -37,19 +38,23 @@ class VerifyMemberController extends Controller
 
         // One answer for a wrong number and a wrong surname, so neither can be found out on its own.
         if (! $membership) {
+            // Shown as the answer to the check, above the form, rather than under one field.
             return back()->withInput()->withErrors([
-                'number' => 'No member matches that number and surname. Check both against the certificate.',
+                'lookup' => 'No member matches that number and surname. Check both against their card or certificate.',
             ]);
         }
 
         return to_route('verify.show', $membership->verify_code);
     }
 
-    public function show(string $code): View
+    public function show(string $code): View|Response
     {
         $membership = Membership::query()->with('user')->whereNotNull('number')->where('verify_code', $code)->first();
 
-        abort_if($membership === null, 404);
+        // A code we don't know (mistyped, or not from OASIS) gets a plain "No record" answer, still as not found.
+        if ($membership === null) {
+            return response()->view('site.verify', ['membership' => null, 'unknown' => true], 404);
+        }
 
         return view('site.verify', ['membership' => $membership]);
     }

@@ -120,6 +120,35 @@ class DirectoryTest extends TestCase
             ->where('chapters', fn ($chapters) => collect($chapters)->pluck('label')->sort()->values()->all() === ['Lagos', 'Nasarawa']));
     }
 
+    public function test_members_can_be_found_by_a_whole_research_area(): void
+    {
+        $this->member('Ada', 'Obi', ['show_details' => true, 'areas' => ['Soil science', 'Agronomy']]);
+        $this->member('Bala', 'Musa', ['show_details' => true, 'areas' => ['soil science', 'Soil science teaching']]);
+        $this->member('Chi', 'Eze', ['show_details' => true, 'areas' => ['Soil science', 'Yorùbá farming terms']]);
+        // Hidden areas neither match nor count.
+        $this->member('Dayo', 'Ade', ['show_details' => false, 'areas' => ['Agronomy']]);
+        $viewer = $this->viewer();
+        $this->actingAs($viewer);
+
+        $names = fn (string $area) => collect($this->get(route('members.index', ['area' => $area]))->viewData('page')['props']['members']['data'])->pluck('name')->all();
+
+        // Whole areas only, in any case: "Soil science teaching" is not "Soil science".
+        $this->assertSame(['Chi Eze', 'Bala Musa', 'Ada Obi'], $names('SOIL SCIENCE'));
+        $this->assertSame(['Ada Obi'], $names('Agronomy'));
+        $this->assertSame(['Chi Eze'], $names('Yorùbá farming terms'));
+        $this->assertSame([], $names('soil'));
+        // Quotes and wildcards are dropped, so this is no filter at all.
+        $this->assertSame(['Dayo Ade', 'Chi Eze', 'Bala Musa', 'Ada Obi'], $names('%"'));
+
+        $this->get(route('members.index', ['area' => 'Agronomy']))->assertInertia(fn (Assert $page) => $page
+            ->where('filters.area', 'Agronomy')
+            ->where('me.ref', $viewer->user_ref)
+            ->where('members.data.0.grade_key', 'member')
+            // Counted once per member, most common spelling first.
+            ->where('areas.0', ['label' => 'Soil science', 'count' => 3])
+            ->where('areas', fn ($areas) => collect($areas)->firstWhere('label', 'Agronomy')['count'] === 1));
+    }
+
     public function test_an_entry_shows_details_and_cv_only_as_the_member_chose(): void
     {
         $ada = $this->member('Ada', 'Obi', [
@@ -137,13 +166,20 @@ class DirectoryTest extends TestCase
             ->where('member.links.0.label', 'LinkedIn')
             ->where('member.publications.0.title', 'Cassava yields')
             ->where('member.cv', null)
-            ->where('member.is_me', false));
+            ->where('member.member_since', 2026)
+            ->where('member.chapter_url', route('members.index', ['chapter' => $ada->state_id]))
+            ->where('member.is_me', false)
+            // What is hidden is only said to the member themselves.
+            ->where('member.hidden', null));
 
         // A CV, shared: downloadable by other current members.
         $this->actingAs($ada->user)->post(route('membership.profile.cv.store'), ['cv' => UploadedFile::fake()->createWithContent('Ada CV.pdf', '%PDF-1.7 ada')]);
         $ada->user->researchProfile()->update(['share_cv' => true]);
         $this->actingAs($viewer)->get(route('members.show', $ada->user->user_ref))
-            ->assertInertia(fn (Assert $page) => $page->where('member.cv', route('members.cv', $ada->user->user_ref)));
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('member.cv.url', route('members.cv', $ada->user->user_ref))
+                ->where('member.cv.type', 'PDF')
+                ->where('member.cv.size', strlen('%PDF-1.7 ada')));
         $this->get(route('members.cv', $ada->user->user_ref))->assertOk()->assertDownload('Ada CV.pdf');
 
         // Details off: the CV and everything else go with them.
@@ -173,6 +209,14 @@ class DirectoryTest extends TestCase
         $this->actingAs($ada->user)->get(route('members.index'))->assertInertia(fn (Assert $page) => $page
             ->where('me.listed', true)
             ->where('me.url', route('members.show', $ada->user->user_ref)));
-        $this->get(route('members.show', $ada->user->user_ref))->assertInertia(fn (Assert $page) => $page->where('member.is_me', true));
+        $this->get(route('members.show', $ada->user->user_ref))->assertInertia(fn (Assert $page) => $page
+            ->where('member.is_me', true)
+            ->where('member.hidden', ['details' => true, 'cv' => false, 'no_cv' => true]));
+
+        // A CV uploaded but not shared is named as hidden.
+        $this->post(route('membership.profile.cv.store'), ['cv' => UploadedFile::fake()->createWithContent('Ada CV.pdf', '%PDF-1.7 ada')]);
+        $ada->user->researchProfile()->update(['show_details' => true]);
+        $this->get(route('members.show', $ada->user->user_ref))->assertInertia(fn (Assert $page) => $page
+            ->where('member.hidden', ['details' => false, 'cv' => true, 'no_cv' => false]));
     }
 }

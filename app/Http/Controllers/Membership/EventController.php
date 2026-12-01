@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Membership;
 
 use App\Enums\Events\RegistrationStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Site\EventController as SiteEventController;
 use App\Membership\EventRegistrations;
 use App\Membership\Qr;
 use App\Models\EventRegistration;
@@ -53,13 +54,21 @@ class EventController extends Controller
                     'url' => route('events.show', $event->slug),
                     'attended' => $registration->hasAttended(),
                     'certificate_url' => $registration->hasAttended() ? route('membership.events.certificate', $registration) : null,
+                    'date' => $event->starts_at->format('D j M'),
+                    // Whole days from today to the start.
+                    'days' => (int) now()->startOfDay()->diffInDays($event->starts_at->startOfDay(), absolute: false),
+                    'calendar_url' => $live && $event->isPublished() ? route('events.calendar', $event->slug) : null,
+                    'directions_url' => $live ? SiteEventController::directionsUrl($event) : null,
+                    'cpd_hours' => (float) $event->cpd_hours,
                 ];
             })
             ->values();
 
         return Inertia::render('membership/events', [
             'upcoming' => $registrations->where('over', false)->values(),
-            'past' => $registrations->where('over', true)->values(),
+            // Most recent first.
+            'past' => $registrations->where('over', true)->reverse()->values(),
+            'cpd_url' => route('membership.cpd'),
             'events_url' => route('events.index'),
         ]);
     }
@@ -83,9 +92,25 @@ class EventController extends Controller
         abort_unless($registration->user_id === $request->user()->id && $registration->hasAttended(), 404);
         $registration->load(['event', 'user']);
 
+        $event = $registration->event;
+        $checkUrl = (string) $registration->certificateCheckUrl();
+
         return view('membership.event-certificate', [
             'registration' => $registration,
-            'qr' => Qr::svg((string) $registration->certificateCheckUrl()),
+            'qr' => Qr::svg($checkUrl),
+            'checkUrl' => $checkUrl,
+            // LinkedIn's "Add to profile" form for a certification, filled in from the certificate.
+            'linkedinUrl' => 'https://www.linkedin.com/profile/add?'.http_build_query([
+                'startTask' => 'CERTIFICATION_NAME',
+                'name' => 'Certificate of Attendance: '.$event->title,
+                'organizationName' => 'OASIS Research Community',
+                'issueYear' => $event->ends_at->format('Y'),
+                'issueMonth' => $event->ends_at->format('n'),
+                'certUrl' => $checkUrl,
+                'certId' => $registration->certificate_code,
+            ], '', '&', PHP_QUERY_RFC3986),
+            'cpdUrl' => route('membership.cpd'),
+            'statementUrl' => route('membership.cpd.statement', ['year' => $event->starts_at->format('Y')]),
             'backUrl' => route('membership.events'),
             'backLabel' => 'My events',
         ]);

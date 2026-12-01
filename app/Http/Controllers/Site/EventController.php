@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers\Site;
 
+use App\Enums\Events\EventFormat;
+use App\Enums\Events\EventKind;
 use App\Http\Controllers\Controller;
 use App\Membership\EventRegistrations;
 use App\Models\Event;
+use App\Models\State;
+use App\Support\CalendarFile;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -17,12 +22,26 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  */
 class EventController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $upcoming = Event::query()->visible()->with('state')
-            ->where('ends_at', '>=', now())
+        // Filters: online or in person (hybrid counts as both), the kind, and a chapter's state.
+        $format = in_array($request->query('format'), ['online', 'in_person'], true) ? (string) $request->query('format') : '';
+        $kind = EventKind::tryFrom((string) $request->query('kind', ''));
+        $chapter = (int) $request->query('chapter', 0) ?: null;
+
+        $coming = Event::query()->visible()->with('state')->where('ends_at', '>=', now());
+        $upcoming = (clone $coming)
+            ->when($format === 'online', fn (Builder $query) => $query->where('format', '!=', EventFormat::InPerson->value))
+            ->when($format === 'in_person', fn (Builder $query) => $query->where('format', '!=', EventFormat::Online->value))
+            ->when($kind, fn (Builder $query) => $query->where('kind', $kind->value))
+            ->when($chapter, fn (Builder $query) => $query->where('state_id', $chapter))
             ->orderBy('starts_at')
             ->get();
+
+        // The soonest event still going ahead leads the page; the rest go by month.
+        $next = $upcoming->first(fn (Event $event) => ! $event->isCancelled());
+        $months = $upcoming->reject(fn (Event $event) => $next !== null && $event->is($next))
+            ->groupBy(fn (Event $event) => $event->starts_at->format('F Y'));
 
         $past = Event::query()->visible()->with('state')
             ->where('status', 'published')
@@ -32,7 +51,22 @@ class EventController extends Controller
             ->limit(12)
             ->get();
 
-        return view('site.events', ['upcoming' => $upcoming, 'past' => $past]);
+        return view('site.events', [
+            'next' => $next,
+            'months' => $months,
+            'past' => $past,
+            'filters' => ['format' => $format, 'kind' => $kind->value ?? '', 'chapter' => $chapter ? (string) $chapter : ''],
+            'filtered' => $format !== '' || $kind !== null || $chapter !== null,
+            // Only kinds and chapters that have something coming up.
+            'kinds' => collect(EventKind::cases())
+                ->filter(fn (EventKind $case) => (clone $coming)->where('kind', $case->value)->exists())
+                ->map(fn (EventKind $case) => ['value' => $case->value, 'label' => $case->label()])
+                ->values(),
+            'chapters' => State::query()
+                ->whereIn('id', (clone $coming)->whereNotNull('state_id')->select('state_id'))
+                ->orderBy('name')
+                ->get(['id', 'name']),
+        ]);
     }
 
     public function show(Request $request, string $slug): View
@@ -41,12 +75,49 @@ class EventController extends Controller
 
         return view('site.event', [
             'event' => $event,
+            'directions' => self::directionsUrl($event),
             'booking' => $this->booking($event, $request),
             'paragraphs' => collect(preg_split('/\R{2,}/', trim((string) $event->description)) ?: [])
                 ->map(fn (string $paragraph) => trim($paragraph))
                 ->filter()
                 ->values(),
         ]);
+    }
+
+    /**
+     * The event as a calendar file, for "Add to calendar". Only for events
+     * still going ahead; the online link is never in it.
+     */
+    public function calendar(string $slug): SymfonyResponse
+    {
+        $event = Event::query()->where('status', 'published')->with('state')->where('slug', $slug)->firstOrFail();
+        abort_if($event->isOver(), 404);
+
+        $url = route('events.show', $event->slug);
+
+        return CalendarFile::download([
+            'uid' => 'event-'.$event->id,
+            'starts' => $event->starts_at,
+            'ends' => $event->ends_at,
+            'summary' => $event->title,
+            'description' => $event->summary."\n\n".$url,
+            'location' => $event->placeLabel(),
+            'url' => $url,
+        ], $event->slug);
+    }
+
+    /**
+     * Google Maps directions to an in-person venue, or null when there is none.
+     */
+    public static function directionsUrl(Event $event): ?string
+    {
+        if (! $event->format->hasVenue() || blank($event->venue) || $event->isCancelled()) {
+            return null;
+        }
+
+        $place = collect([$event->venue, $event->state?->name, 'Nigeria'])->filter()->join(', ');
+
+        return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($place);
     }
 
     /**
