@@ -28,7 +28,7 @@ class MemberPostController extends Controller
         }
 
         return Inertia::render('membership/posts/index', [
-            'posts' => MemberPost::query()->where('user_id', $request->user()->id)->with('post')->latest('updated_at')->get()
+            'posts' => MemberPost::query()->where('user_id', $request->user()->id)->with(['post' => fn ($query) => $query->withCount('approvedComments')])->latest('updated_at')->get()
                 ->map(fn (MemberPost $post) => [
                     'id' => $post->id,
                     'title' => $post->title,
@@ -38,7 +38,15 @@ class MemberPostController extends Controller
                     'note' => in_array($post->status, [MemberPostStatus::ChangesRequested, MemberPostStatus::Declined], true) ? $post->editor_note : null,
                     'edit_url' => $post->status->isEditable() || $post->status === MemberPostStatus::Submitted ? route('membership.posts.edit', $post) : null,
                     'public_url' => $post->post?->isLive() ? route('posts.show', $post->post->slug) : null,
+                    'words' => str_word_count(strip_tags($post->content)),
+                    // Days since it went to the editors, while it is with them.
+                    'waiting_days' => $post->status === MemberPostStatus::Submitted && $post->submitted_at
+                        ? (int) $post->submitted_at->startOfDay()->diffInDays(now()->startOfDay(), absolute: true) : null,
+                    'published_on' => $post->post?->isLive() ? $post->post->published_at?->format('j M Y') : null,
+                    'comments' => $post->post?->isLive() ? (int) $post->post->getAttribute('approved_comments_count') : null,
                 ]),
+            'min_words' => MemberPosts::MIN_WORDS,
+            'max_waiting' => MemberPosts::MAX_WAITING,
             'kb_url' => route('knowledge-base'),
         ]);
     }
@@ -49,7 +57,7 @@ class MemberPostController extends Controller
             return $redirect;
         }
 
-        return Inertia::render('membership/posts/form', [...$this->options(), 'post' => null]);
+        return Inertia::render('membership/posts/form', [...$this->options(), 'byline' => $this->byline($request), 'post' => null]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -73,6 +81,7 @@ class MemberPostController extends Controller
 
         return Inertia::render('membership/posts/form', [
             ...$this->options(),
+            'byline' => $this->byline($request),
             'post' => [
                 'id' => $post->id,
                 'title' => $post->title,
@@ -171,5 +180,17 @@ class MemberPostController extends Controller
             'upload_url' => route('membership.posts.image'),
             'min_words' => MemberPosts::MIN_WORDS,
         ];
+    }
+
+    /**
+     * How the byline will read once published: the writer's name and grade.
+     *
+     * @return array{name: string, grade: string|null}
+     */
+    private function byline(Request $request): array
+    {
+        $user = $request->user();
+
+        return ['name' => $user->name, 'grade' => $user->membership()->first()?->grade->label()];
     }
 }

@@ -7,6 +7,7 @@ use App\Membership\CpdRecord;
 use App\Models\CpdEntry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +30,41 @@ class CpdController extends Controller
             'items' => $items,
             'years' => CpdRecord::byYear($items),
             'today' => today()->toDateString(),
+            'statement_url' => route('membership.cpd.statement'),
+            'events_url' => route('events.index'),
+        ]);
+    }
+
+    /**
+     * The CPD record as a statement to print or save as PDF: one year, or
+     * every year, with verified activities' check codes.
+     */
+    public function statement(Request $request): View|RedirectResponse
+    {
+        $user = $request->user();
+        $membership = $user->membership()->first();
+        if ($membership === null) {
+            return to_route('membership.show');
+        }
+
+        $items = CpdRecord::items($user);
+        $years = CpdRecord::byYear($items);
+        $year = $request->query('year') === 'all' ? null : ((int) $request->query('year') ?: (int) now()->format('Y'));
+        $shown = $year === null ? $items : $items->where('year', $year)->values();
+
+        return view('membership.cpd-statement', [
+            'user' => $user,
+            'membership' => $membership,
+            'items' => $shown,
+            'years' => $years,
+            'year' => $year,
+            'totals' => [
+                'verified' => round((float) $shown->where('source', 'verified')->sum('hours'), 1),
+                'self' => round((float) $shown->where('source', 'self')->sum('hours'), 1),
+                'total' => round((float) $shown->sum('hours'), 1),
+            ],
+            'backUrl' => route('membership.cpd'),
+            'backLabel' => 'My CPD',
         ]);
     }
 

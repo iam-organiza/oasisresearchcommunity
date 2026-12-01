@@ -47,6 +47,11 @@
             justify-self: center; padding: 0.6cqw 2cqw; border-radius: 9cqw;
             background: var(--color-brand-crimson); color: #fff; font-weight: 800; font-size: 2.8cqw; white-space: nowrap;
         }
+        /* "Show the card": the same card as large as the screen allows, on navy, for showing on a phone. */
+        .card-dialog { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--color-brand-night-deep); color: #fff; }
+        .card-dialog::backdrop { background: var(--color-brand-night-deep); }
+        .card-dialog[open] { display: grid; grid-template-rows: auto 1fr auto; }
+        .card-dialog .card { width: min(calc(100vw - 2rem), calc((100dvh - 9rem) * 85.6 / 54)); box-shadow: none; }
         /* On paper: a dashed cut line 3 mm around the card. */
         @media print {
             body { background: #fff; }
@@ -87,13 +92,40 @@
         <div class="card-strip" aria-hidden="true"></div>
     </article>
     </div>
+
+    <dialog class="card-dialog print:hidden" aria-label="Member card for {{ $user->name }}" data-card-dialog>
+        <div class="flex justify-end p-4">
+            <button type="button" class="btn min-h-11 bg-white/10 text-white ring-1 ring-white/30 hover:bg-white/20" data-close-card>Close</button>
+        </div>
+        <div class="grid place-items-center px-4" data-card-slot></div>
+        <p class="p-4 text-center text-caption01 text-white/80 landscape:hidden">Turn your phone sideways for a bigger card.</p>
+    </dialog>
+    <script>
+        (() => {
+            const dialog = document.querySelector('[data-card-dialog]');
+            const slot = dialog.querySelector('[data-card-slot]');
+            // The button is in the print panel, which comes later in the page, so listen on the document.
+            document.addEventListener('click', (event) => {
+                if (!event.target.closest('[data-show-card]')) return;
+                if (!slot.firstElementChild) {
+                    const card = document.querySelector('article.card').cloneNode(true);
+                    card.removeAttribute('aria-label');
+                    slot.append(card);
+                }
+                dialog.showModal();
+                dialog.querySelector('[data-close-card]').focus();
+            });
+            dialog.querySelector('[data-close-card]').addEventListener('click', () => dialog.close());
+        })();
+    </script>
 @endsection
 
-@section('print_note')
-    <p class="mt-8">
-        It prints at bank-card size (85.6 × 54 mm) on A4: choose <strong>A4</strong>, scale <strong>100%</strong> (not "fit to page"), and turn on <strong>background graphics</strong> if your browser asks. Cut along the dashed line.
-    </p>
-    <p class="mt-2">
-        On a phone, keep this page or a screenshot to show. Anyone can scan the code to see whether you are a current member today.
-    </p>
+@section('print_panel')
+    @include('membership.partials.print-panel', [
+        'showCard' => true,
+        'settings' => ['<strong>A4</strong> paper', 'Scale <strong>100%</strong>, not "fit to page"', '<strong>Background graphics</strong> on'],
+        'checkUrl' => $membership->verifyUrl(),
+        'checkText' => 'Anyone with it can see whether you are a current member today. Add it to your CV or LinkedIn.',
+        'extra' => 'It prints at bank-card size (85.6 × 54 mm), with a dashed line around it to cut along.',
+    ])
 @endsection

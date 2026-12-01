@@ -83,7 +83,7 @@ function Toolbar({
         <div
             role="toolbar"
             aria-label="Formatting"
-            className="flex flex-wrap gap-1 border-b border-border p-2"
+            className="sticky top-0 z-10 flex flex-wrap gap-1 border-b border-border bg-background p-2"
         >
             <ToolButton
                 active={editor.isActive('heading', { level: 2 })}
@@ -379,7 +379,7 @@ export default function RichTextEditor({
     return (
         <div>
             {dialog}
-            <div className="overflow-hidden rounded-control border border-input bg-background">
+            <div className="overflow-clip rounded-control border border-input bg-background">
                 {htmlMode ? (
                     <textarea
                         id={id}

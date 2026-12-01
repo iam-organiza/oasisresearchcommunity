@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
  * self-recorded. There is no required minimum (user's decision,
  * 2026-11-29); the Registrar sees the record on upgrade requests.
  *
- * @phpstan-type CpdItem array{id: int|null, source: string, title: string, provider: string, on: string, date: string, year: int, hours: float, note: string|null, certificate_url: string|null}
+ * @phpstan-type CpdItem array{id: int|null, source: string, title: string, provider: string, on: string, date: string, year: int, hours: float, note: string|null, certificate_url: string|null, check_code: string|null}
  */
 final class CpdRecord
 {
@@ -36,7 +36,7 @@ final class CpdRecord
             ->get()
             ->filter(fn (EventRegistration $registration) => (float) $registration->event->cpd_hours > 0);
         foreach ($registrations as $registration) {
-            $list[] = self::item(null, 'verified', $registration->event->title, 'OASIS Research Community', $registration->event->starts_at, (float) $registration->event->cpd_hours, null, route('membership.events.certificate', $registration));
+            $list[] = self::item(null, 'verified', $registration->event->title, 'OASIS Research Community', $registration->event->starts_at, (float) $registration->event->cpd_hours, null, route('membership.events.certificate', $registration), $registration->certificate_code);
         }
 
         foreach (CpdEntry::query()->where('user_id', $user->id)->get() as $entry) {
@@ -70,7 +70,7 @@ final class CpdRecord
     /**
      * @return CpdItem
      */
-    private static function item(?int $id, string $source, string $title, string $provider, CarbonImmutable $on, float $hours, ?string $note, ?string $certificateUrl): array
+    private static function item(?int $id, string $source, string $title, string $provider, CarbonImmutable $on, float $hours, ?string $note, ?string $certificateUrl, ?string $checkCode = null): array
     {
         return [
             'id' => $id,
@@ -83,6 +83,8 @@ final class CpdRecord
             'hours' => $hours,
             'note' => $note,
             'certificate_url' => $certificateUrl,
+            // The code anyone can check at /events/certificates/{code}, printed on the CPD statement.
+            'check_code' => $checkCode,
         ];
     }
 

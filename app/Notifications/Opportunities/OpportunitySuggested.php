@@ -35,6 +35,7 @@ class OpportunitySuggested extends Notification
                     ['Offered by', $this->opportunity->organisation],
                     ['Suggested by', (string) $this->opportunity->suggester?->name],
                     ['Closes', $this->opportunity->closes_on->format('j M Y')],
+                    ...($this->opportunity->suggestion_note ? [['Their note', $this->opportunity->suggestion_note]] : []),
                 ],
             ]);
     }

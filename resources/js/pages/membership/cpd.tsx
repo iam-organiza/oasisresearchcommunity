@@ -1,5 +1,5 @@
 import { Head, useForm, router } from '@inertiajs/react';
-import { Award, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Award, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useConfirm } from '@/components/confirm-dialog';
@@ -189,20 +189,173 @@ function EntryDialog({
     );
 }
 
+/** Hours per year as bars, verified first, against the busiest year. */
+function YearChart({ years, thisYear }: { years: Year[]; thisYear: number }) {
+    const shown = years.slice(0, 5);
+    const most = Math.max(...shown.map((year) => year.total), 1);
+
+    return (
+        <div className="grid gap-2">
+            <ul className="grid gap-2">
+                {shown.map((year) => (
+                    <li
+                        key={year.year}
+                        className="grid grid-cols-[3rem_minmax(0,1fr)_5.5rem] items-center gap-3 text-sm"
+                    >
+                        <span
+                            className={cn(
+                                'tabular-nums',
+                                year.year === thisYear
+                                    ? 'font-semibold text-white'
+                                    : 'text-brand-on-dark',
+                            )}
+                        >
+                            {year.year}
+                        </span>
+                        <span
+                            aria-hidden
+                            className="flex h-3 overflow-hidden rounded-full bg-white/10"
+                        >
+                            <span
+                                className="bg-white"
+                                style={{
+                                    width: `${(year.verified / most) * 100}%`,
+                                }}
+                            />
+                            <span
+                                className="bg-white/45"
+                                style={{
+                                    width: `${(year.self / most) * 100}%`,
+                                }}
+                            />
+                        </span>
+                        <span className="text-right font-semibold tabular-nums">
+                            {hours(year.total)}
+                            <span className="sr-only">
+                                , {hours(year.verified)} verified
+                            </span>
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            <p
+                aria-hidden
+                className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-brand-on-dark"
+            >
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-white" />
+                    Verified
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-white/45" />
+                    Self-recorded
+                </span>
+            </p>
+        </div>
+    );
+}
+
+function ItemRow({
+    item,
+    onEdit,
+    onRemove,
+}: {
+    item: Item;
+    onEdit: () => void;
+    onRemove: () => void;
+}) {
+    return (
+        <li className="grid gap-x-5 gap-y-2 p-4 md:px-6 @2xl:grid-cols-[4.5rem_minmax(0,1fr)_auto]">
+            <p className="text-sm font-semibold text-muted-foreground tabular-nums">
+                {item.on.split(' ').slice(0, 2).join(' ')}
+            </p>
+            <div className="grid min-w-0 gap-1">
+                <p className="font-semibold">{item.title}</p>
+                {item.provider && (
+                    <p className="text-sm text-muted-foreground">
+                        {item.provider}
+                    </p>
+                )}
+                {item.note && (
+                    <p className="text-sm whitespace-pre-line">{item.note}</p>
+                )}
+                {item.certificate_url && (
+                    <a
+                        href={item.certificate_url}
+                        className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold underline underline-offset-4"
+                    >
+                        <Award className="size-4" aria-hidden />
+                        Attendance certificate
+                    </a>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 @2xl:justify-end">
+                <span
+                    className={cn(
+                        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                        item.source === 'verified'
+                            ? 'bg-brand-navy text-white dark:bg-brand-on-dark dark:text-brand-navy'
+                            : 'ring-1 ring-border ring-inset',
+                    )}
+                >
+                    {item.source === 'verified' ? 'Verified' : 'Self-recorded'}
+                </span>
+                <span className="w-20 text-right font-semibold tabular-nums">
+                    {hours(item.hours)}
+                </span>
+                {item.source === 'self' ? (
+                    <span className="flex">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Change ${item.title}`}
+                            onClick={onEdit}
+                        >
+                            <Pencil />
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove ${item.title}`}
+                            onClick={onRemove}
+                        >
+                            <Trash2 />
+                        </Button>
+                    </span>
+                ) : (
+                    <span
+                        className="hidden w-[4.5rem] @2xl:block"
+                        aria-hidden
+                    />
+                )}
+            </div>
+        </li>
+    );
+}
+
 export default function MyCpd({
     items,
     years,
     today,
+    statement_url: statementUrl,
+    events_url: eventsUrl,
 }: {
     items: Item[];
     years: Year[];
     today: string;
+    statement_url: string;
+    events_url: string;
 }) {
     const { confirm, dialog } = useConfirm();
     const [editing, setEditing] = useState<{ item: Item | null } | null>(null);
-    const thisYear = years.find(
-        (year) => year.year === Number(today.slice(0, 4)),
-    );
+    const currentYear = Number(today.slice(0, 4));
+    const thisYear = years.find((year) => year.year === currentYear);
+    const byYear = years.map((year) => ({
+        ...year,
+        items: items.filter((item) => item.year === year.year),
+    }));
 
     const onRemove = async (item: Item) => {
         if (
@@ -221,57 +374,66 @@ export default function MyCpd({
     return (
         <>
             <Head title="My CPD" />
-            <div className="@container w-full max-w-5xl px-4 py-8 md:px-8 md:py-10 xl:px-12">
-                <Heading
-                    title="My CPD"
-                    description="Your continuing professional development. OASIS events you attend are added for you and verified; add anything else yourself."
-                />
-
-                <section
-                    aria-label="Hours"
-                    className="mb-10 grid gap-6 rounded-card bg-brand-navy p-6 text-white md:p-8 @2xl:grid-cols-[minmax(0,1fr)_auto] @2xl:items-end dark:bg-brand-night-raised"
-                >
-                    <div>
-                        <p className="font-semibold text-brand-on-dark">
-                            This year
-                        </p>
-                        <p className="mt-1 font-display text-heading01 font-black">
-                            {hours(thisYear?.total ?? 0)}
-                        </p>
-                        <p className="mt-2 text-sm text-brand-on-dark">
-                            {hours(thisYear?.verified ?? 0)} verified,{' '}
-                            {hours(thisYear?.self ?? 0)} self-recorded
-                        </p>
+            <div className="@container w-full max-w-6xl px-4 py-8 md:px-8 md:py-10 xl:px-12">
+                <div className="flex flex-wrap items-start justify-between gap-x-4">
+                    <div className="min-w-0 flex-1 basis-72">
+                        <Heading
+                            title="My CPD"
+                            description="Your continuing professional development. OASIS events you attend are added for you and verified; add anything else yourself."
+                        />
                     </div>
-                    {years.filter((year) => year.year !== thisYear?.year)
-                        .length > 0 && (
-                        <dl className="flex flex-wrap gap-x-8 gap-y-4 @2xl:justify-end @2xl:text-right">
-                            {years
-                                .filter((year) => year.year !== thisYear?.year)
-                                .slice(0, 3)
-                                .map((year) => (
-                                    <div key={year.year}>
-                                        <dt className="text-sm text-brand-on-dark">
-                                            {year.year}
-                                        </dt>
-                                        <dd className="text-heading03 font-semibold">
-                                            {hours(year.total)}
-                                        </dd>
-                                    </div>
-                                ))}
-                        </dl>
-                    )}
-                </section>
+                    <div className="mb-8 flex flex-wrap gap-2">
+                        {items.length > 0 && (
+                            <Button asChild variant="outline">
+                                {/* A print page outside the app, so a plain link. */}
+                                <a href={statementUrl}>
+                                    <Printer />
+                                    CPD statement
+                                </a>
+                            </Button>
+                        )}
+                        <Button
+                            type="button"
+                            onClick={() => setEditing({ item: null })}
+                        >
+                            <Plus />
+                            Add an activity
+                        </Button>
+                    </div>
+                </div>
 
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-heading03 font-semibold">Activities</h2>
-                    <Button
-                        type="button"
-                        onClick={() => setEditing({ item: null })}
+                <div className="mb-10 grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_18rem]">
+                    <section
+                        aria-label="Hours"
+                        className="grid gap-6 rounded-card bg-brand-navy p-6 text-white md:p-8 @2xl:grid-cols-[auto_minmax(0,1fr)] @2xl:items-center @2xl:gap-10 dark:bg-brand-night-raised"
                     >
-                        <Plus />
-                        Add an activity
-                    </Button>
+                        <div>
+                            <p className="font-semibold text-brand-on-dark">
+                                This year
+                            </p>
+                            <p className="mt-1 font-display text-heading01 font-black whitespace-nowrap">
+                                {hours(thisYear?.total ?? 0)}
+                            </p>
+                            <p className="mt-2 text-sm text-brand-on-dark">
+                                {hours(thisYear?.verified ?? 0)} verified,{' '}
+                                {hours(thisYear?.self ?? 0)} self-recorded
+                            </p>
+                        </div>
+                        {years.length > 0 && (
+                            <YearChart years={years} thisYear={currentYear} />
+                        )}
+                    </section>
+                    <aside className="grid content-start gap-3 rounded-card border border-border bg-background p-6">
+                        <h2 className="font-semibold">Verified hours</h2>
+                        <p className="text-sm text-muted-foreground">
+                            OASIS workshops, webinars and the conference add
+                            verified hours here once you attend, with a
+                            certificate.
+                        </p>
+                        <Button asChild variant="outline" className="w-fit">
+                            <a href={eventsUrl}>See upcoming events</a>
+                        </Button>
+                    </aside>
                 </div>
 
                 {items.length === 0 ? (
@@ -286,83 +448,52 @@ export default function MyCpd({
                         </p>
                     </div>
                 ) : (
-                    <ul className="divide-y divide-border rounded-card border border-border bg-background">
-                        {items.map((item) => (
-                            <li
-                                key={`${item.source}-${item.id ?? item.title}-${item.date}`}
-                                className="flex flex-wrap items-start gap-x-6 gap-y-3 p-4 md:px-6"
+                    <div className="grid gap-8">
+                        {byYear.map((year) => (
+                            <section
+                                key={year.year}
+                                aria-labelledby={`year-${year.year}`}
+                                className="grid gap-3"
                             >
-                                <div className="grid min-w-0 flex-1 basis-72 gap-1">
-                                    <p className="font-semibold">
-                                        {item.title}
-                                    </p>
-                                    <p className="text-sm text-muted-foreground">
-                                        {[item.provider, item.on]
-                                            .filter(Boolean)
-                                            .join(', ')}
-                                    </p>
-                                    {item.note && (
-                                        <p className="text-sm whitespace-pre-line">
-                                            {item.note}
-                                        </p>
-                                    )}
-                                    {item.certificate_url && (
-                                        <a
-                                            href={item.certificate_url}
-                                            className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold underline underline-offset-4"
-                                        >
-                                            <Award
-                                                className="size-4"
-                                                aria-hidden
-                                            />
-                                            Attendance certificate
-                                        </a>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <span
-                                        className={cn(
-                                            'rounded-full px-3 py-1 text-xs font-semibold',
-                                            item.source === 'verified'
-                                                ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-400/20 dark:text-emerald-100'
-                                                : 'bg-muted text-foreground',
-                                        )}
+                                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                                    <h2
+                                        id={`year-${year.year}`}
+                                        className="font-display text-heading03 font-bold tabular-nums"
                                     >
-                                        {item.source === 'verified'
-                                            ? 'Verified'
-                                            : 'Self-recorded'}
-                                    </span>
-                                    <span className="w-20 text-right font-semibold">
-                                        {hours(item.hours)}
-                                    </span>
-                                    {item.source === 'self' && (
-                                        <span className="flex">
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                aria-label={`Change ${item.title}`}
-                                                onClick={() =>
-                                                    setEditing({ item })
-                                                }
-                                            >
-                                                <Pencil />
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                aria-label={`Remove ${item.title}`}
-                                                onClick={() => onRemove(item)}
-                                            >
-                                                <Trash2 />
-                                            </Button>
+                                        {year.year}
+                                    </h2>
+                                    <p className="text-sm text-muted-foreground">
+                                        <span className="font-semibold text-foreground">
+                                            {hours(year.total)}
                                         </span>
-                                    )}
+                                        {year.verified > 0 &&
+                                            `, ${hours(year.verified)} verified`}
+                                        {year.items.length > 0 && (
+                                            <>
+                                                {'. '}
+                                                <a
+                                                    href={`${statementUrl}?year=${year.year}`}
+                                                    className="font-semibold text-foreground underline underline-offset-4"
+                                                >
+                                                    Statement for {year.year}
+                                                </a>
+                                            </>
+                                        )}
+                                    </p>
                                 </div>
-                            </li>
+                                <ul className="divide-y divide-border rounded-card border border-border bg-background">
+                                    {year.items.map((item) => (
+                                        <ItemRow
+                                            key={`${item.source}-${item.id ?? item.title}-${item.date}`}
+                                            item={item}
+                                            onEdit={() => setEditing({ item })}
+                                            onRemove={() => onRemove(item)}
+                                        />
+                                    ))}
+                                </ul>
+                            </section>
                         ))}
-                    </ul>
+                    </div>
                 )}
             </div>
 

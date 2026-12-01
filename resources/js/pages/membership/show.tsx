@@ -2,13 +2,19 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import {
     Award,
     BookOpen,
+    Briefcase,
+    CalendarDays,
     Check,
     CircleArrowUp,
     Copy,
     ExternalLink,
+    GraduationCap,
+    Handshake,
     IdCard,
-    Library,
+    MapPin,
+    PenLine,
     ShieldCheck,
+    Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -32,15 +38,21 @@ import {
 import { JourneyTimeline } from '@/components/membership/timeline';
 import type { JourneyStep } from '@/components/membership/timeline';
 import { knowledgeBase } from '@/routes';
+import { index as directory } from '@/routes/members';
 import {
     accept,
     account,
     appeal,
+    cpd,
+    events as myEvents,
     exam,
     induction as inductionRoute,
+    profile,
     show,
     upgrade,
 } from '@/routes/membership';
+import { index as postsIndex } from '@/routes/membership/posts';
+import { index as servicesIndex } from '@/routes/membership/services';
 import { payAgain } from '@/routes/membership/exam';
 import { edit, start } from '@/routes/membership/apply';
 
@@ -106,6 +118,21 @@ type MembershipCard = {
     verify_url: string | null;
     journals: { url: string; discount: number };
     induction: Induction;
+    activity: Activity | null;
+};
+
+type Activity = {
+    cpd_hours: number;
+    events_booked: number;
+    events_coming: number;
+    opportunities_open: number;
+    quotes_waiting: number;
+    services_open: number;
+    posts_waiting: number;
+    posts_published: number;
+    chapter: { name: string; url: string } | null;
+    listed: boolean;
+    links: { events: string; opportunities: string };
 };
 
 /** A quieter card under the next step. */
@@ -538,48 +565,105 @@ function MemberNextStep({ membership }: { membership: MembershipCard }) {
     );
 }
 
-/** One benefit: an icon, what it is, and what to do with it. */
-function Benefit({
+const plural = (count: number, one: string, many: string) =>
+    `${count} ${count === 1 ? one : many}`;
+
+const hoursLabel = (hours: number) =>
+    `${Number.isInteger(hours) ? hours : hours.toFixed(1)} ${hours === 1 ? 'hour' : 'hours'}`;
+
+/**
+ * One benefit tile: icon, what it is, a live figure when there is one, and
+ * what to do. While lapsed, benefits for current members only show as paused.
+ */
+function BenefitTile({
     icon,
     title,
     children,
+    figure,
     action,
+    paused = false,
 }: {
     icon: ReactNode;
     title: string;
     children: ReactNode;
+    figure?: string | null;
     action?: ReactNode;
+    paused?: boolean;
 }) {
     return (
-        <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 py-5 first:pt-0 last:pb-0">
-            <span
-                aria-hidden
-                className="grid size-10 place-items-center rounded-full bg-brand-paper text-brand-crimson-strong dark:bg-white/10 dark:text-brand-on-dark [&_svg]:size-5"
-            >
-                {icon}
-            </span>
-            <div className="grid gap-1.5">
-                <h3 className="font-semibold">{title}</h3>
-                <div className="grid gap-2 text-sm text-muted-foreground">
-                    {children}
-                </div>
-                {action && (
-                    <div className="mt-1.5 flex flex-wrap gap-2">{action}</div>
+        <li
+            className={cn(
+                'flex flex-col gap-3 rounded-card border border-border bg-background p-5',
+                paused && 'bg-muted/40',
+            )}
+        >
+            <div className="flex items-start justify-between gap-3">
+                <span
+                    aria-hidden
+                    className={cn(
+                        'grid size-10 shrink-0 place-items-center rounded-full bg-brand-paper text-brand-crimson-strong dark:bg-white/10 dark:text-brand-on-dark [&_svg]:size-5',
+                        paused && 'text-muted-foreground',
+                    )}
+                >
+                    {icon}
+                </span>
+                {paused ? (
+                    <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                        Paused while lapsed
+                    </span>
+                ) : (
+                    figure && (
+                        <span className="rounded-full bg-brand-paper px-2.5 py-1 text-xs font-semibold text-brand-navy dark:bg-white/10 dark:text-brand-on-dark">
+                            {figure}
+                        </span>
+                    )
                 )}
             </div>
+            <div className="grid gap-1">
+                <h4 className="font-semibold">{title}</h4>
+                <p className="text-sm text-muted-foreground">{children}</p>
+            </div>
+            {action && !paused && (
+                <div className="mt-auto flex flex-wrap gap-2 pt-1">
+                    {action}
+                </div>
+            )}
         </li>
     );
 }
 
+function BenefitGroup({
+    title,
+    description,
+    children,
+}: {
+    title: string;
+    description: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className="grid gap-3">
+            <div>
+                <h3 className="text-heading03 font-semibold">{title}</h3>
+                <p className="text-sm text-muted-foreground">{description}</p>
+            </div>
+            <ul className="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-3">
+                {children}
+            </ul>
+        </section>
+    );
+}
+
 /**
- * What membership gives them, each with what to do: half-price publishing in
- * OASIS Journals, proof anyone can check, and the Knowledge Base. Only once
- * they have a number; while lapsed, the discount and the "current" check
- * come back when they pay.
+ * What membership gives them, in four groups (review PV5, 2026-11-30):
+ * prove it, save, grow, connect. Tiles show a live figure where there is
+ * one. Only once they have a number; while lapsed, the benefits for current
+ * members show as paused and come back when they pay.
  */
 function MemberBenefits({ membership }: { membership: MembershipCard }) {
     const [copied, copy] = useClipboard();
-    if (!membership.number) {
+    const activity = membership.activity;
+    if (!membership.number || !activity) {
         return null;
     }
     const lapsed = membership.standing === 'lapsed';
@@ -592,117 +676,276 @@ function MemberBenefits({ membership }: { membership: MembershipCard }) {
         <Card title="What your membership gives you">
             {lapsed && (
                 <p className="mt-2 text-sm text-muted-foreground">
-                    While your membership has lapsed, OASIS Journals charges the
-                    full fee and checks show you as not current. Both come back
-                    once you are current again.
+                    While your membership has lapsed, the benefits for current
+                    members are paused. They all come back as soon as you are
+                    paid up.
                 </p>
             )}
-            <ul className="mt-6 divide-y divide-border">
-                <Benefit
-                    icon={<BookOpen />}
-                    title={`${membership.journals.discount}% off publishing in OASIS Journals`}
-                    action={
-                        <Button asChild variant="outline" size="sm">
-                            <a
-                                href={membership.journals.url}
-                                target="_blank"
-                                rel="noopener"
-                            >
-                                Go to OASIS Journals
-                                <ExternalLink />
-                                <span className="sr-only">
-                                    (opens in a new tab)
-                                </span>
-                            </a>
-                        </Button>
-                    }
+            <div className="@container mt-6 grid gap-8">
+                <BenefitGroup
+                    title="Prove it"
+                    description="Show employers and clients you are on the register."
                 >
-                    <p>
-                        When the editors accept your manuscript, {journalsHost}{' '}
-                        checks that you are a current member and takes{' '}
-                        {membership.journals.discount}% off the publication fee.
-                        Submit with this account&rsquo;s email address, or add
-                        your number, {membership.number}, to your profile there.
-                    </p>
-                </Benefit>
-                <Benefit
-                    icon={<ShieldCheck />}
-                    title="Proof anyone can check"
-                    action={
-                        membership.verify_url && (
-                            <>
-                                <Button asChild variant="outline" size="sm">
-                                    <a href={membership.verify_url}>
-                                        <ShieldCheck />
-                                        See your check
-                                    </a>
-                                </Button>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                        copy(membership.verify_url as string)
-                                    }
-                                >
-                                    {copied === membership.verify_url ? (
-                                        <Check />
-                                    ) : (
-                                        <Copy />
-                                    )}
-                                    {copied === membership.verify_url
-                                        ? 'Link copied'
-                                        : 'Copy your check link'}
-                                </Button>
-                            </>
-                        )
-                    }
+                    <BenefitTile
+                        icon={<ShieldCheck />}
+                        title="Proof anyone can check"
+                        figure={lapsed ? 'Shows as lapsed' : 'Current'}
+                        action={
+                            membership.verify_url && (
+                                <>
+                                    <Button asChild variant="outline" size="sm">
+                                        <a href={membership.verify_url}>
+                                            See your check
+                                        </a>
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                            copy(
+                                                membership.verify_url as string,
+                                            )
+                                        }
+                                    >
+                                        {copied === membership.verify_url ? (
+                                            <Check />
+                                        ) : (
+                                            <Copy />
+                                        )}
+                                        {copied === membership.verify_url
+                                            ? 'Link copied'
+                                            : 'Copy your check link'}
+                                    </Button>
+                                </>
+                            )
+                        }
+                    >
+                        Your certificate and member card carry a QR code. It, or
+                        your check link, shows your name, grade and whether you
+                        are current today. Add the link to your CV.
+                    </BenefitTile>
+                </BenefitGroup>
+
+                <BenefitGroup
+                    title="Save"
+                    description="Member prices on what OASIS offers."
                 >
-                    <p>
-                        Your certificate and member card carry a QR code.
-                        Scanning it, or opening your check link, shows an
-                        employer or client your name, grade and whether you are
-                        a current member today.
-                    </p>
-                </Benefit>
-                {/* Fellow is the highest grade. */}
-                {!lapsed && membership.grade !== 'Fellow' && (
-                    <Benefit
-                        icon={<CircleArrowUp />}
-                        title="Move up a grade"
+                    <BenefitTile
+                        icon={<BookOpen />}
+                        title={`${membership.journals.discount}% off publishing in OASIS Journals`}
+                        paused={lapsed}
                         action={
                             <Button asChild variant="outline" size="sm">
-                                <Link href={upgrade()}>
-                                    See the grades above yours
+                                <a
+                                    href={membership.journals.url}
+                                    target="_blank"
+                                    rel="noopener"
+                                >
+                                    Go to OASIS Journals
+                                    <ExternalLink />
+                                    <span className="sr-only">
+                                        (opens in a new tab)
+                                    </span>
+                                </a>
+                            </Button>
+                        }
+                    >
+                        Once your manuscript is accepted, {journalsHost} takes{' '}
+                        {membership.journals.discount}% off the fee. Submit with
+                        this account&rsquo;s email, or add your number,{' '}
+                        {membership.number}, to your profile there.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<CalendarDays />}
+                        title="Events at the member price"
+                        paused={lapsed}
+                        figure={
+                            activity.events_booked > 0
+                                ? `${plural(activity.events_booked, 'event', 'events')} booked`
+                                : activity.events_coming > 0
+                                  ? `${activity.events_coming} coming up`
+                                  : null
+                        }
+                        action={
+                            <>
+                                <Button asChild variant="outline" size="sm">
+                                    <a href={activity.links.events}>
+                                        See events
+                                    </a>
+                                </Button>
+                                {activity.events_booked > 0 && (
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link href={myEvents()}>My events</Link>
+                                    </Button>
+                                )}
+                            </>
+                        }
+                    >
+                        Workshops, webinars and induction events, with CPD
+                        hours, at the member price. Some are for members only.
+                    </BenefitTile>
+                    <BenefitTile
+                        icon={<Handshake />}
+                        title="Services at member rates"
+                        paused={lapsed}
+                        figure={
+                            activity.quotes_waiting > 0
+                                ? `${plural(activity.quotes_waiting, 'quote', 'quotes')} to answer`
+                                : activity.services_open > 0
+                                  ? `${activity.services_open} open`
+                                  : null
+                        }
+                        action={
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={servicesIndex()}>
+                                    {activity.services_open > 0
+                                        ? 'My service requests'
+                                        : 'Ask for a quote'}
                                 </Link>
                             </Button>
                         }
                     >
-                        <p>
-                            Earned a degree or published since you joined? Ask
-                            the Registrar to move you up. You pay the upgrade
-                            fee only if they approve.
-                        </p>
-                    </Benefit>
-                )}
-                <Benefit
-                    icon={<Library />}
-                    title="The Knowledge Base"
-                    action={
-                        <Button asChild variant="outline" size="sm">
-                            {/* Not a React page, so a plain link loads it in full. */}
-                            <a href={knowledgeBase.url()}>
-                                Go to the Knowledge Base
-                            </a>
-                        </Button>
-                    }
+                        Digitisation, professional rebranding, digital marketing
+                        and consulting, priced for you by quote.
+                    </BenefitTile>
+                </BenefitGroup>
+
+                <BenefitGroup
+                    title="Grow"
+                    description="Keep a record of your learning and move up."
                 >
-                    <p>
-                        Guides and articles on research methods, ethics and
-                        publishing from OASIS Research Community.
-                    </p>
-                </Benefit>
-            </ul>
+                    <BenefitTile
+                        icon={<GraduationCap />}
+                        title="Your CPD record"
+                        figure={`${hoursLabel(activity.cpd_hours)} this year`}
+                        action={
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={cpd()}>Open My CPD</Link>
+                            </Button>
+                        }
+                    >
+                        OASIS events you attend are added for you; add courses
+                        and conferences elsewhere yourself.
+                    </BenefitTile>
+                    {/* Fellow is the highest grade. */}
+                    {membership.grade !== 'Fellow' && (
+                        <BenefitTile
+                            icon={<CircleArrowUp />}
+                            title="Move up a grade"
+                            paused={lapsed}
+                            action={
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={upgrade()}>
+                                        See the grades above yours
+                                    </Link>
+                                </Button>
+                            }
+                        >
+                            Earned a degree or published since you joined? Ask
+                            the Registrar. You pay the upgrade fee only if they
+                            approve.
+                        </BenefitTile>
+                    )}
+                    <BenefitTile
+                        icon={<PenLine />}
+                        title="Write for the Knowledge Base"
+                        paused={lapsed}
+                        figure={
+                            activity.posts_waiting > 0
+                                ? `${activity.posts_waiting} with the editors`
+                                : activity.posts_published > 0
+                                  ? `${activity.posts_published} published`
+                                  : null
+                        }
+                        action={
+                            <>
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={postsIndex()}>My posts</Link>
+                                </Button>
+                                <Button asChild variant="outline" size="sm">
+                                    {/* Not a React page, so a plain link loads it in full. */}
+                                    <a href={knowledgeBase.url()}>
+                                        Read the Knowledge Base
+                                    </a>
+                                </Button>
+                            </>
+                        }
+                    >
+                        Share what you know. The editors publish it with your
+                        name and grade.
+                    </BenefitTile>
+                </BenefitGroup>
+
+                <BenefitGroup
+                    title="Connect"
+                    description="Find other researchers and new openings."
+                >
+                    <BenefitTile
+                        icon={<Users />}
+                        title="The member directory"
+                        paused={lapsed}
+                        figure={
+                            activity.listed ? 'You are listed' : 'Not listed'
+                        }
+                        action={
+                            <>
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={directory()}>
+                                        Open the directory
+                                    </Link>
+                                </Button>
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={profile()}>
+                                        {activity.listed
+                                            ? 'Your research profile'
+                                            : 'Choose to be listed'}
+                                    </Link>
+                                </Button>
+                            </>
+                        }
+                    >
+                        Find current members by name, institution or research
+                        area.
+                    </BenefitTile>
+                    {activity.chapter && (
+                        <BenefitTile
+                            icon={<MapPin />}
+                            title={`Your chapter: ${activity.chapter.name}`}
+                            action={
+                                <Button asChild variant="outline" size="sm">
+                                    <a href={activity.chapter.url}>
+                                        Open your chapter
+                                    </a>
+                                </Button>
+                            }
+                        >
+                            Its coordinator, local events, and other members
+                            near you.
+                        </BenefitTile>
+                    )}
+                    <BenefitTile
+                        icon={<Briefcase />}
+                        title="Opportunities"
+                        figure={
+                            activity.opportunities_open > 0
+                                ? `${activity.opportunities_open} open`
+                                : null
+                        }
+                        action={
+                            <Button asChild variant="outline" size="sm">
+                                <a href={activity.links.opportunities}>
+                                    See opportunities
+                                </a>
+                            </Button>
+                        }
+                    >
+                        Scholarships, grants, jobs and consultancies. Some are
+                        for members only
+                        {lapsed ? ', and paused for you while lapsed' : ''}.
+                    </BenefitTile>
+                </BenefitGroup>
+            </div>
         </Card>
     );
 }

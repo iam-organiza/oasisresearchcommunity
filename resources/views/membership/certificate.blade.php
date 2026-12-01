@@ -133,12 +133,11 @@
     </article>
 @endsection
 
-@section('print_note')
-    <p class="mt-8">
-        To print or save it: choose <strong>A4</strong>, <strong>landscape</strong>, margins <strong>none</strong>, and turn on <strong>background graphics</strong> if your browser asks.
-        Choose <strong>Save as PDF</strong> as the printer to keep a copy.
-    </p>
-    <p class="mt-2">
-        It always shows your current grade. Anyone can scan the code to see whether you are a current member today.
-    </p>
+@section('print_panel')
+    @include('membership.partials.print-panel', [
+        'settings' => ['<strong>A4</strong> paper', '<strong>Landscape</strong>', 'Margins: <strong>None</strong>', '<strong>Background graphics</strong> on'],
+        'checkUrl' => $membership->verifyUrl(),
+        'checkText' => 'Anyone with it can see whether you are a current member today. Add it to your CV or LinkedIn.',
+        'extra' => 'The certificate always shows your current grade. Scanning its code opens the same check.',
+    ])
 @endsection

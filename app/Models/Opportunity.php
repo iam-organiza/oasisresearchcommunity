@@ -32,6 +32,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $published_at
  * @property int|null $suggested_by
  * @property string|null $decline_reason
+ * @property string|null $suggestion_note what the member told the editors with their suggestion
  * @property int|null $created_by
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at

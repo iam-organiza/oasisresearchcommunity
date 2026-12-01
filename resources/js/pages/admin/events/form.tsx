@@ -82,8 +82,307 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 const digits = (value: string) => value.replace(/\D/g, '');
 
+/** A datetime-local value ("2026-12-07T10:00") as a Date on the same wall clock. */
+const parseLocal = (value: string): Date | null => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+
+    return match
+        ? new Date(
+              Number(match[1]),
+              Number(match[2]) - 1,
+              Number(match[3]),
+              Number(match[4]),
+              Number(match[5]),
+          )
+        : null;
+};
+
+const toLocalValue = (date: Date) => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+const timeText = (date: Date) =>
+    date
+        .toLocaleTimeString('en-GB', {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+        })
+        .replace(':00', '')
+        .replace(' ', '');
+
+const dayText = (date: Date) =>
+    date.toLocaleDateString('en-GB', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+
+/** "6 hours, same day" or "3 days", for the line under the dates. */
+const lengthText = (start: Date | null, end: Date | null) => {
+    if (!start || !end) {
+        return null;
+    }
+    if (end <= start) {
+        return 'Ends before it starts.';
+    }
+
+    const minutes = Math.round((end.getTime() - start.getTime()) / 60000);
+    const sameDay = start.toDateString() === end.toDateString();
+    if (sameDay) {
+        const hours = Math.floor(minutes / 60);
+        const rest = minutes % 60;
+        const parts = [
+            hours > 0 ? `${hours} ${hours === 1 ? 'hour' : 'hours'}` : '',
+            rest > 0 ? `${rest} minutes` : '',
+        ].filter(Boolean);
+
+        return `${parts.join(' ')}, same day.`;
+    }
+
+    const days =
+        Math.round(
+            (new Date(
+                end.getFullYear(),
+                end.getMonth(),
+                end.getDate(),
+            ).getTime() -
+                new Date(
+                    start.getFullYear(),
+                    start.getMonth(),
+                    start.getDate(),
+                ).getTime()) /
+                86400000,
+        ) + 1;
+
+    return `Runs over ${days} days.`;
+};
+
+/** How the event will look on the public Events page, as it is typed. */
+function Preview({
+    data,
+    kinds,
+    states,
+}: {
+    data: Values;
+    kinds: Option[];
+    states: Option[];
+}) {
+    const start = parseLocal(data.starts_at);
+    const end = parseLocal(data.ends_at);
+    const label = (options: Option[], value: string) =>
+        options.find((option) => option.value === value)?.label ?? '';
+    const state = label(states, data.state_id);
+    const place =
+        data.format === 'online'
+            ? 'Online'
+            : [data.venue.trim(), state].filter(Boolean).join(', ') ||
+              'Venue to come';
+    const member = Number(data.member_price || 0);
+    const publicPrice = Number(data.public_price || 0);
+    const price =
+        member === 0 && (data.access === 'members' || publicPrice === 0)
+            ? 'Free'
+            : data.access === 'members'
+              ? `${member === 0 ? 'Free' : naira(member)} for members`
+              : `${member === 0 ? 'Free' : naira(member)} for members, ${publicPrice === 0 ? 'free' : naira(publicPrice)} for everyone else`;
+    const cpd = Number(data.cpd_hours || 0);
+
+    return (
+        <section
+            aria-label="Preview on the public page"
+            className="overflow-hidden rounded-card border border-border bg-background"
+        >
+            <h2
+                aria-hidden
+                className="border-b border-border px-5 py-3 text-sm font-semibold text-muted-foreground"
+            >
+                On the public page
+            </h2>
+            <div className="grid grid-cols-[minmax(0,1fr)_4.5rem]">
+                <div className="grid gap-2 p-5">
+                    <p className="text-xs font-semibold text-muted-foreground">
+                        {label(kinds, data.kind)}
+                        {data.access === 'members' && ', members only'}
+                    </p>
+                    <p className="font-display text-lg leading-snug font-bold text-balance">
+                        {data.title.trim() || 'Untitled event'}
+                    </p>
+                    <dl className="grid gap-1 text-sm">
+                        <div>
+                            <dt className="sr-only">When</dt>
+                            <dd>
+                                {start
+                                    ? `${dayText(start)}, ${timeText(start)}${end && end > start ? ` to ${start.toDateString() === end.toDateString() ? timeText(end) : `${dayText(end)}, ${timeText(end)}`}` : ''}`
+                                    : 'Date to come'}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="sr-only">Where</dt>
+                            <dd>
+                                {data.format === 'hybrid'
+                                    ? `${place}, and online`
+                                    : place}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt className="sr-only">Price</dt>
+                            <dd className="font-semibold">{price}</dd>
+                        </div>
+                        <div>
+                            <dt className="sr-only">CPD and places</dt>
+                            <dd className="text-muted-foreground">
+                                {[
+                                    cpd > 0
+                                        ? `${cpd} CPD ${cpd === 1 ? 'hour' : 'hours'}`
+                                        : '',
+                                    data.capacity
+                                        ? `${Number(data.capacity).toLocaleString('en-NG')} places`
+                                        : 'No limit on places',
+                                ]
+                                    .filter(Boolean)
+                                    .join('. ')}
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+                <div
+                    aria-hidden
+                    className="flex flex-col items-center justify-center gap-0.5 border-l-2 border-dashed border-white/30 bg-brand-navy text-white"
+                >
+                    <span className="text-xs font-semibold">
+                        {start
+                            ? start.toLocaleDateString('en-GB', {
+                                  month: 'short',
+                              })
+                            : '---'}
+                    </span>
+                    <span className="font-display text-3xl leading-none font-black tabular-nums">
+                        {start ? start.getDate() : '?'}
+                    </span>
+                </div>
+            </div>
+        </section>
+    );
+}
+
+type Check = { label: string; done: boolean; required: boolean; hint?: string };
+
+/** What a draft needs before it goes out; the recommended ones do not block publishing. */
+function Checklist({ checks, saved }: { checks: Check[]; saved: boolean }) {
+    const done = checks.filter((check) => check.done).length;
+
+    return (
+        <section className="grid gap-3 rounded-card border border-border bg-background p-5">
+            <div className="flex items-baseline justify-between gap-3">
+                <h2 className="font-semibold">Ready to publish</h2>
+                <p className="text-sm text-muted-foreground tabular-nums">
+                    {done} of {checks.length}
+                </p>
+            </div>
+            <ul className="grid gap-2 text-sm">
+                {checks.map((check) => (
+                    <li key={check.label} className="flex gap-2.5">
+                        <span
+                            aria-hidden
+                            className={cn(
+                                'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-bold',
+                                check.done
+                                    ? 'bg-brand-navy text-white dark:bg-brand-on-dark dark:text-brand-navy'
+                                    : check.required
+                                      ? 'ring-2 ring-brand-crimson-strong ring-inset'
+                                      : 'ring-1 ring-border ring-inset',
+                            )}
+                        >
+                            {check.done ? '\u2713' : ''}
+                        </span>
+                        <span className="grid">
+                            <span
+                                className={
+                                    check.done
+                                        ? 'text-muted-foreground'
+                                        : 'font-semibold'
+                                }
+                            >
+                                {check.label}
+                                <span className="sr-only">
+                                    {check.done
+                                        ? ', done'
+                                        : check.required
+                                          ? ', needed'
+                                          : ', recommended'}
+                                </span>
+                            </span>
+                            {!check.done && check.hint && (
+                                <span className="text-muted-foreground">
+                                    {check.hint}
+                                </span>
+                            )}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+            {!saved && (
+                <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+                    Ticks follow what is typed; publishing uses what is saved.
+                </p>
+            )}
+        </section>
+    );
+}
+
+function FormatChoice({
+    formats,
+    value,
+    onChange,
+    error,
+}: {
+    formats: Option[];
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+}) {
+    return (
+        <fieldset className="grid gap-2">
+            <legend className="mb-2 font-semibold">How people attend</legend>
+            <div role="radiogroup" className="grid gap-2 @md:grid-cols-3">
+                {formats.map((format) => {
+                    const chosen = value === format.value;
+
+                    return (
+                        <label
+                            key={format.value}
+                            className={cn(
+                                'flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-center text-sm font-semibold ring-1 transition-colors ring-inset',
+                                'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
+                                chosen
+                                    ? 'bg-brand-navy text-white ring-brand-navy dark:bg-brand-on-dark dark:text-brand-navy'
+                                    : 'ring-border hover:bg-muted',
+                            )}
+                        >
+                            <input
+                                type="radio"
+                                name="format"
+                                value={format.value}
+                                checked={chosen}
+                                onChange={() => onChange(format.value)}
+                                className="sr-only"
+                            />
+                            {format.label}
+                        </label>
+                    );
+                })}
+            </div>
+            <FieldError message={error} />
+        </fieldset>
+    );
+}
+
 /** The draft / published / cancelled panel beside the form. */
-function StatusPanel({ event }: { event: EventData }) {
+function StatusPanel({ event, dirty }: { event: EventData; dirty: boolean }) {
     const { confirm, dialog } = useConfirm();
     const [cancelling, setCancelling] = useState(false);
     const cancelForm = useForm({ cancel_reason: '' });
@@ -152,7 +451,7 @@ function StatusPanel({ event }: { event: EventData }) {
                 : 'Published';
 
     return (
-        <aside className="-order-1 grid gap-4 rounded-card border border-border bg-background p-6 @5xl:sticky @5xl:top-6 @5xl:order-none">
+        <section className="grid gap-4 rounded-card border border-border bg-background p-6">
             <div>
                 <p className="text-sm text-muted-foreground">Status</p>
                 <p className="text-heading03 font-semibold">{label}</p>
@@ -203,9 +502,14 @@ function StatusPanel({ event }: { event: EventData }) {
 
             {event.status === 'draft' && (
                 <div className="grid gap-2">
-                    <Button type="button" onClick={onPublish}>
+                    <Button type="button" onClick={onPublish} disabled={dirty}>
                         Publish
                     </Button>
+                    {dirty && (
+                        <p className="text-sm text-muted-foreground">
+                            Save your changes first, then publish.
+                        </p>
+                    )}
                     <FieldError message={publishError} />
                     <Button type="button" variant="outline" onClick={onDelete}>
                         Delete draft
@@ -264,7 +568,7 @@ function StatusPanel({ event }: { event: EventData }) {
                     </Button>
                 ))}
             {dialog}
-        </aside>
+        </section>
     );
 }
 
@@ -301,6 +605,76 @@ export default function EventForm({
     const pageTitle = event ? event.title : 'New event';
     const hasVenue = data.format !== 'online';
     const isOnline = data.format !== 'in_person';
+    const start = parseLocal(data.starts_at);
+    const length = lengthText(start, parseLocal(data.ends_at));
+
+    // Moving the start keeps the length the same, so the end follows it.
+    const moveStart = (value: string) => {
+        const before = parseLocal(data.starts_at);
+        const end = parseLocal(data.ends_at);
+        const after = parseLocal(value);
+        if (before && end && after && end > before) {
+            form.setData({
+                ...data,
+                starts_at: value,
+                ends_at: toLocalValue(
+                    new Date(
+                        after.getTime() + (end.getTime() - before.getTime()),
+                    ),
+                ),
+            });
+        } else {
+            setData('starts_at', value);
+        }
+    };
+
+    const checks: Check[] = [
+        {
+            label: 'Title and summary',
+            done: data.title.trim() !== '' && data.summary.trim() !== '',
+            required: true,
+        },
+        {
+            label: 'Dates in the future',
+            done:
+                start !== null &&
+                start > new Date() &&
+                length !== null &&
+                !length.startsWith('Ends before'),
+            required: true,
+        },
+        ...(hasVenue
+            ? [
+                  {
+                      label: 'Venue',
+                      done: data.venue.trim() !== '',
+                      required: true,
+                  },
+              ]
+            : []),
+        ...(isOnline
+            ? [
+                  {
+                      label: 'Online link',
+                      done: data.online_link.trim() !== '',
+                      required: false,
+                      hint: 'People with a place get it on My events. Add it before the day.',
+                  },
+              ]
+            : []),
+        {
+            label: 'About this event',
+            done: data.description.trim() !== '',
+            required: false,
+            hint: 'What it covers and who it is for.',
+        },
+        {
+            label: 'CPD hours',
+            done: Number(data.cpd_hours || 0) > 0,
+            required: false,
+            hint: 'Attendees get none if this stays at 0.',
+        },
+    ];
 
     const submit = (submitEvent: FormEvent) => {
         submitEvent.preventDefault();
@@ -351,20 +725,17 @@ export default function EventForm({
                 <Heading
                     title={pageTitle}
                     description={
-                        event
-                            ? 'Changes show on the public page as soon as they are saved.'
-                            : 'Saved as a draft first. Nobody outside the staff sees it until you publish it.'
+                        !event
+                            ? 'Saved as a draft first. Nobody outside the staff sees it until you publish it.'
+                            : event.status === 'draft'
+                              ? 'A draft: only staff see it until you publish it.'
+                              : event.status === 'cancelled'
+                                ? 'Cancelled events cannot be changed.'
+                                : 'Changes show on the public page as soon as they are saved.'
                     }
                 />
 
-                <div
-                    className={cn(
-                        'grid items-start gap-8',
-                        event
-                            ? '@5xl:grid-cols-[minmax(0,1fr)_20rem]'
-                            : 'max-w-4xl',
-                    )}
-                >
+                <div className="grid items-start gap-8 @5xl:grid-cols-[minmax(0,1fr)_21rem]">
                     <form
                         onSubmit={submit}
                         noValidate
@@ -474,10 +845,7 @@ export default function EventForm({
                                                     : undefined
                                             }
                                             onChange={(e) =>
-                                                setData(
-                                                    'starts_at',
-                                                    e.target.value,
-                                                )
+                                                moveStart(e.target.value)
                                             }
                                         />
                                     </Field>
@@ -505,16 +873,26 @@ export default function EventForm({
                                         />
                                     </Field>
                                 </div>
-                                <ChoiceTiles
-                                    name="format"
-                                    legend="How people attend"
-                                    options={formats}
+                                {length && (
+                                    <p
+                                        className={cn(
+                                            '-mt-3 text-sm',
+                                            length.startsWith('Ends before')
+                                                ? 'font-semibold text-destructive-foreground'
+                                                : 'text-muted-foreground',
+                                        )}
+                                        aria-live="polite"
+                                    >
+                                        {length}
+                                    </p>
+                                )}
+                                <FormatChoice
+                                    formats={formats}
                                     value={data.format}
                                     onChange={(value) =>
                                         setData('format', value)
                                     }
                                     error={errors.format}
-                                    columns="two"
                                 />
                                 {hasVenue && (
                                     <Field
@@ -684,11 +1062,29 @@ export default function EventForm({
                         </fieldset>
 
                         {!locked && (
-                            <div>
+                            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-background/95 px-5 py-3 shadow-sm backdrop-blur">
+                                <p className="text-sm" role="status">
+                                    {processing
+                                        ? 'Saving…'
+                                        : form.isDirty
+                                          ? event?.status === 'published'
+                                              ? 'You have unsaved changes. Saving puts them on the public page.'
+                                              : 'You have unsaved changes.'
+                                          : event
+                                            ? 'All changes saved.'
+                                            : 'Saved as a draft first; nobody outside the staff sees it.'}
+                                </p>
                                 <Button
                                     type="submit"
-                                    size="lg"
-                                    disabled={processing}
+                                    disabled={
+                                        processing ||
+                                        (event !== null && !form.isDirty)
+                                    }
+                                    variant={
+                                        form.isDirty || !event
+                                            ? 'default'
+                                            : 'outline'
+                                    }
                                 >
                                     {processing && <Spinner />}
                                     {event ? 'Save changes' : 'Save as draft'}
@@ -697,7 +1093,34 @@ export default function EventForm({
                         )}
                     </form>
 
-                    {event && <StatusPanel event={event} />}
+                    <aside className="-order-1 grid gap-4 @5xl:sticky @5xl:top-6 @5xl:order-none @5xl:max-h-[calc(100dvh-3rem)] @5xl:overflow-y-auto">
+                        {event && (
+                            <StatusPanel event={event} dirty={form.isDirty} />
+                        )}
+                        <div className="hidden @5xl:block">
+                            <Preview
+                                data={data}
+                                kinds={kinds}
+                                states={states}
+                            />
+                        </div>
+                        {/* Narrow screens: folded, so the form comes first. */}
+                        <details className="group rounded-card border border-border bg-background @5xl:hidden">
+                            <summary className="cursor-pointer px-5 py-3 text-sm font-semibold">
+                                Preview on the public page
+                            </summary>
+                            <div className="px-3 pb-3">
+                                <Preview
+                                    data={data}
+                                    kinds={kinds}
+                                    states={states}
+                                />
+                            </div>
+                        </details>
+                        {(!event || event.status === 'draft') && (
+                            <Checklist checks={checks} saved={!form.isDirty} />
+                        )}
+                    </aside>
                 </div>
             </div>
         </>

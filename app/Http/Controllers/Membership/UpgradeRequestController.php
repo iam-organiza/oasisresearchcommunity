@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Membership;
 
+use App\Account\Fees;
 use App\Account\Upgrades;
 use App\Enums\Membership\Grade;
 use App\Http\Controllers\Controller;
+use App\Membership\CpdRecord;
 use App\Membership\UpgradeRequests;
 use App\Models\UpgradeRequest;
 use App\Models\UpgradeRequestDocument;
@@ -31,16 +33,36 @@ class UpgradeRequestController extends Controller
             return to_route('membership.show');
         }
 
+        $user = $request->user();
         $requests = UpgradeRequest::query()->where('membership_id', $membership->id)->with('documents')->latest('id')->limit(5)->get();
+        $cpd = CpdRecord::items($user);
+        $year = (int) now()->format('Y');
+        $years = $membership->yearsOnGrade();
+        $fees = app(Fees::class);
 
         return Inertia::render('membership/upgrade', [
             'grade' => $membership->grade->label(),
-            'years_on_grade' => $membership->yearsOnGrade(),
+            'grade_key' => $membership->grade->value,
+            'years_on_grade' => $years,
+            // Lowest first, for the ladder.
+            'ladder' => collect(Grade::cases())->reverse()->values()->map(fn (Grade $grade) => ['value' => $grade->value, 'label' => $grade->label()]),
+            // What the Registrar sees beside a request (PV11), so members can check themselves first.
+            'record' => [
+                'publications' => $user->publications()->count(),
+                'cpd_hours' => round((float) $cpd->sum('hours'), 1),
+                'cpd_hours_this_year' => round((float) $cpd->where('year', $year)->sum('hours'), 1),
+            ],
+            'fee_rules' => [
+                ['label' => 'Under a year', 'rule' => "The difference in induction fees, plus {$fees->upgradePercent()}%", 'current' => $years < 1],
+                ['label' => 'One year', 'rule' => "The new induction fee, less {$fees->upgradeDiscountAfterOneYear()}%", 'current' => $years === 1],
+                ['label' => 'Two years', 'rule' => "The new induction fee, less {$fees->upgradeDiscountAfterTwoYears()}%", 'current' => $years === 2],
+                ['label' => 'Three years or more', 'rule' => 'The full new induction fee', 'current' => $years >= 3],
+            ],
             'blocked' => UpgradeRequests::blocked($membership),
             'grades' => collect(Upgrades::higherGrades($membership))->reverse()->values()->map(fn (Grade $grade) => [
                 'value' => $grade->value,
                 'label' => $grade->label(),
-                'criteria' => $grade->criteria(),
+                'checklist' => $grade->checklist(),
                 'price' => Upgrades::quote($membership, $grade),
             ]),
             'requests' => $requests->map(fn (UpgradeRequest $item) => [
@@ -48,6 +70,9 @@ class UpgradeRequestController extends Controller
                 'status' => $item->status,
                 'status_label' => $item->statusLabel(),
                 'requested' => $item->requested_grade->label(),
+                // What moving up would cost if the waiting request is approved today.
+                'fee' => $item->status === 'pending' && in_array($item->requested_grade, Upgrades::higherGrades($membership), true)
+                    ? Upgrades::quote($membership, $item->requested_grade)['amount'] : null,
                 'approved' => $item->approved_grade?->label(),
                 'reason' => $item->reason,
                 'note' => $item->decision_note,

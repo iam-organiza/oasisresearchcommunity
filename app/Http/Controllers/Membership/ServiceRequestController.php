@@ -45,6 +45,11 @@ class ServiceRequestController extends Controller
                     'completion_note' => $item->status === RequestStatus::Completed ? $item->completion_note : null,
                     'decline_reason' => $item->status === RequestStatus::Declined ? $item->decline_reason : null,
                     'to_pay' => $item->status === RequestStatus::Accepted ? $item->charge?->balance() : null,
+                    // When each step happened, for the tracker.
+                    'quoted' => $item->quoted_at?->format('j M'),
+                    'accepted' => $item->accepted_at?->format('j M'),
+                    'paid' => $item->charge?->payments->whereNull('voided_at')->max('paid_on')?->format('j M'),
+                    'done' => ($item->completed_at ?? $item->closed_at)?->format('j M Y'),
                 ]),
             'account_url' => route('membership.account'),
         ]);

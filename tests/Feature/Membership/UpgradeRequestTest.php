@@ -80,7 +80,15 @@ class UpgradeRequestTest extends TestCase
                 ->where('grades.0.value', 'member')
                 ->where('grades.1.value', 'fellow')
                 // One to two years on the grade: the new induction fee less 20%.
-                ->where('grades.0.price.amount', 120000));
+                ->where('grades.0.price.amount', 120000)
+                // Fellow's criteria come grouped; Member's as one untitled group.
+                ->where('grades.1.checklist.0.heading', 'One of these')
+                ->where('grades.1.checklist.1.heading', 'And')
+                ->where('grades.0.checklist.0.heading', null)
+                ->where('ladder', fn ($ladder) => collect($ladder)->pluck('value')->all() === ['student', 'graduate', 'member', 'fellow'])
+                ->where('grade_key', 'graduate')
+                ->where('record', ['publications' => 0, 'cpd_hours' => 0, 'cpd_hours_this_year' => 0])
+                ->where('fee_rules', fn ($rules) => collect($rules)->where('current', true)->pluck('label')->all() === ['One year']));
     }
 
     public function test_asking_sends_it_to_the_registrar_with_the_files(): void
@@ -106,7 +114,10 @@ class UpgradeRequestTest extends TestCase
             ->assertSessionHasErrors(['grade' => 'Your request is waiting for the Registrar.']);
         $this->get(route('membership.upgrade'))->assertInertia(fn (Assert $page) => $page
             ->where('blocked', 'Your request is waiting for the Registrar.')
-            ->where('requests.0.status', 'pending'));
+            ->where('requests.0.status', 'pending')
+            // What moving up would cost if approved today.
+            ->where('requests.0.fee', 120000)
+            ->has('requests.0.documents', 2));
     }
 
     public function test_bad_requests_are_refused(): void
@@ -142,6 +153,12 @@ class UpgradeRequestTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/upgrade-requests/show')
                 ->where('request.requested', 'member')
+                ->where('request.days', 0)
+                ->where('request.skips', false)
+                ->where('request.joined', $member->joined_on->format('j F Y'))
+                // The criteria of the grade asked for, to judge against.
+                ->where('request.criteria.0.lines', Grade::Member->criteria())
+                ->where('earlier', [])
                 ->has('options', 2));
 
         $this->post(route('admin.upgrade-requests.decide', $request), ['decision' => 'approve', 'grade' => 'member', 'note' => 'Well done on the MSc.'])
@@ -227,7 +244,45 @@ class UpgradeRequestTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('counts.waiting', 1)
                 ->where('requests.data.0.name', 'Ada Obi')
+                ->where('requests.data.0.number', $member->number)
+                ->where('requests.data.0.skips', false)
+                ->where('requests.data.0.files', 0)
+                ->where('requests.data.0.publications', 0)
+                ->where('requests.data.0.cpd_hours', 0)
+                ->where('requests.data.0.days', 0)
                 ->where('pendingUpgrades', 1));
+    }
+
+    public function test_the_queue_searches_and_marks_grade_skips_and_who_decided(): void
+    {
+        $registrar = $this->registrar();
+        $member = $this->member();
+        $this->actingAs($member->user)->post(route('membership.upgrade.store'), $this->ask('fellow'));
+        $this->travel(9)->days();
+
+        $this->actingAs($registrar);
+        $this->get(route('admin.upgrade-requests.index', ['search' => 'obi']))->assertInertia(fn (Assert $page) => $page
+            ->has('requests.data', 1)
+            ->where('requests.data.0.skips', true)
+            ->where('requests.data.0.days', 9)
+            ->where('stale_after', 7));
+        $this->get(route('admin.upgrade-requests.index', ['search' => substr((string) $member->number, -4)]))->assertInertia(fn (Assert $page) => $page->has('requests.data', 1));
+        $this->get(route('admin.upgrade-requests.index', ['search' => 'nobody']))->assertInertia(fn (Assert $page) => $page->has('requests.data', 0)->where('search', 'nobody'));
+
+        $request = UpgradeRequest::query()->sole();
+        $this->post(route('admin.upgrade-requests.decide', $request), ['decision' => 'decline', 'note' => 'Fellow needs evidence of leading research.'])->assertSessionHasNoErrors();
+        $this->get(route('admin.upgrade-requests.index', ['show' => 'done']))->assertInertia(fn (Assert $page) => $page
+            ->where('requests.data.0.status', 'declined')
+            ->where('requests.data.0.decider', $registrar->name)
+            ->where('requests.data.0.fee', null));
+
+        // A second request lists the first as an earlier one, with the reason.
+        $this->actingAs($member->user)->post(route('membership.upgrade.store'), $this->ask());
+        $second = UpgradeRequest::query()->latest('id')->first();
+        $this->actingAs($registrar)->get(route('admin.upgrade-requests.show', $second))->assertInertia(fn (Assert $page) => $page
+            ->has('earlier', 1)
+            ->where('earlier.0.status', 'declined')
+            ->where('earlier.0.note', 'Fellow needs evidence of leading research.'));
     }
 
     public function test_evidence_of_declined_requests_is_deleted_after_six_months(): void

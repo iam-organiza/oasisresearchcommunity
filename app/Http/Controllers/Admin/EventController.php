@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -30,10 +31,17 @@ class EventController extends Controller
     public function index(Request $request): Response
     {
         $show = in_array($request->query('show'), self::TABS, true) ? (string) $request->query('show') : 'upcoming';
+        $search = Str::limit(trim((string) $request->query('search', '')), 100, '');
+        $today = now()->startOfDay();
 
         $events = $this->tab($show)
             ->with('state')
-            ->withCount(['registrations as placed' => fn ($query) => $query->where('status', RegistrationStatus::Confirmed->value)])
+            ->when($search !== '', fn (Builder $query) => $query->where('title', 'like', '%'.str_replace(['%', '_', '\\'], '', $search).'%'))
+            ->withCount([
+                'registrations as placed' => fn ($query) => $query->where('status', RegistrationStatus::Confirmed->value),
+                'registrations as awaiting' => fn ($query) => $query->where('status', RegistrationStatus::AwaitingPayment->value),
+                'registrations as attended' => fn ($query) => $query->where('status', RegistrationStatus::Confirmed->value)->whereNotNull('attended_at'),
+            ])
             ->orderBy('starts_at', $show === 'past' ? 'desc' : 'asc')
             ->paginate(25)
             ->withQueryString()
@@ -41,12 +49,19 @@ class EventController extends Controller
                 'id' => $event->id,
                 'title' => $event->title,
                 'kind' => $event->kind->label(),
+                'date' => $event->starts_at->format('D j M Y'),
                 'when' => $event->whenLabel(),
-                'place' => $event->placeLabel(),
+                // Whole days from today to the start: negative once it has begun.
+                'days' => (int) $today->diffInDays($event->starts_at->startOfDay(), absolute: false),
+                'place' => $event->format === EventFormat::Online ? 'Online' : ($event->state->name ?? $event->venue ?? 'In person'),
+                'format' => $event->format->label(),
                 'price' => $event->priceLabel(),
                 'access' => $event->access->label(),
+                'members_only' => $event->access === EventAccess::MembersOnly,
                 'status' => $event->status->value,
                 'placed' => (int) $event->getAttribute('placed'),
+                'awaiting' => (int) $event->getAttribute('awaiting'),
+                'attended' => (int) $event->getAttribute('attended'),
                 'capacity' => $event->capacity,
                 'edit_url' => route('admin.events.edit', $event),
                 'registrations_url' => route('admin.events.registrations', $event),
@@ -56,6 +71,7 @@ class EventController extends Controller
         return Inertia::render('admin/events/index', [
             'events' => $events,
             'show' => $show,
+            'search' => $search,
             'counts' => collect(self::TABS)->mapWithKeys(fn (string $tab) => [$tab => $this->tab($tab)->count()]),
         ]);
     }

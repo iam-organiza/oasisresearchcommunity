@@ -57,10 +57,14 @@ Route::get('/', HomeController::class)->name('home');
 
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
 Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
+// Before events/{slug}, which would otherwise take "certificates" as an event.
+Route::get('events/certificates', [EventCertificateController::class, 'form'])->middleware('throttle:60,1')->name('events.certificates.form');
 Route::get('events/{slug}', [SiteEventController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('events.show');
+Route::get('events/{slug}/calendar.ics', [SiteEventController::class, 'calendar'])->where('slug', '[a-z0-9-]+')->name('events.calendar');
 // The opportunities board (phase 4, P4-1).
 Route::get('opportunities', [SiteOpportunityController::class, 'index'])->name('opportunities.index');
 Route::get('opportunities/{slug}', [SiteOpportunityController::class, 'show'])->where('slug', '[a-z0-9-]+')->name('opportunities.show');
+Route::get('opportunities/{slug}/deadline.ics', [SiteOpportunityController::class, 'calendar'])->where('slug', '[a-z0-9-]+')->name('opportunities.calendar');
 Route::get('opportunities/{slug}/sign-in', [SiteOpportunityController::class, 'signIn'])->where('slug', '[a-z0-9-]+')->middleware(['auth', 'verified'])->name('opportunities.sign-in');
 // Chapter pages (phase 3, P3-4).
 Route::get('chapters', [SiteChapterController::class, 'index'])->name('chapters.index');
@@ -173,6 +177,8 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::post('events/{event}/publish', [AdminEventController::class, 'publish'])->name('events.publish');
         Route::post('events/{event}/cancel', [AdminEventController::class, 'cancel'])->name('events.cancel');
         Route::get('events/{event}/registrations', [AdminEventRegistrationController::class, 'index'])->name('events.registrations');
+        Route::get('events/{event}/registrations.csv', [AdminEventRegistrationController::class, 'export'])->name('events.registrations.export');
+        Route::get('events/{event}/sign-in-sheet', [AdminEventRegistrationController::class, 'sheet'])->name('events.registrations.sheet');
         Route::post('events/{event}/registrations/{registration}/attendance', [AdminEventRegistrationController::class, 'attendance'])->name('events.attendance');
         Route::post('events/{event}/attendance', [AdminEventRegistrationController::class, 'attendEveryone'])->name('events.attendance.everyone');
 
@@ -272,6 +278,7 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::post('opportunities/suggest', [OpportunitySuggestionController::class, 'store'])->middleware('throttle:10,1')->name('opportunities.suggest.store');
 
     Route::get('cpd', [CpdController::class, 'index'])->name('cpd');
+    Route::get('cpd/statement', [CpdController::class, 'statement'])->name('cpd.statement');
     Route::post('cpd', [CpdController::class, 'store'])->middleware('throttle:30,1')->name('cpd.store');
     Route::put('cpd/{entry}', [CpdController::class, 'update'])->middleware('throttle:30,1')->name('cpd.update');
     Route::delete('cpd/{entry}', [CpdController::class, 'destroy'])->name('cpd.destroy');

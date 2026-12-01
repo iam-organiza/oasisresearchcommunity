@@ -138,13 +138,25 @@ class AttendanceCpdTest extends TestCase
         $place->refresh();
 
         $this->actingAs($member)->get(route('membership.events.certificate', $place))->assertOk()
-            ->assertSee('Certificate of Attendance')->assertSee($member->name)->assertSee('3 CPD hours')->assertSee('<svg', false);
+            ->assertSee('Certificate of Attendance')->assertSee($member->name)->assertSee('3 CPD hours')->assertSee('<svg', false)
+            // The check link to copy, LinkedIn's add-a-certification form, and the CPD links.
+            ->assertSee('value="'.route('events.certificates.check', $place->certificate_code).'"', false)
+            ->assertSee('https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME', false)
+            ->assertSee('certId='.$place->certificate_code, false)
+            ->assertSee(route('membership.cpd.statement', ['year' => 2026]), false);
         $this->actingAs(User::factory()->create())->get(route('membership.events.certificate', $place))->assertNotFound();
 
         auth()->logout();
         $this->get(route('events.certificates.check', $place->certificate_code))->assertOk()
             ->assertSee('Genuine certificate')->assertSee($member->name)->assertSee('Data cleaning webinar');
-        $this->get(route('events.certificates.check', 'ABCDEFGHJK'))->assertOk()->assertSee('No certificate found');
+        $this->get(route('events.certificates.check', 'ABCDEFGHJK'))->assertNotFound()->assertSee('No certificate found')->assertSee('ABCDEFGHJK');
+        $this->get(route('events.certificates.check', strtolower((string) $place->certificate_code)))->assertOk()->assertSee('Genuine certificate')->assertSee('Checked ');
+
+        // The code box: any case, spaces and dashes go straight to the check; anything else is explained.
+        $this->get(route('events.certificates.form'))->assertOk()->assertSee('Check an attendance certificate');
+        $spaced = strtolower(substr((string) $place->certificate_code, 0, 4).' '.substr((string) $place->certificate_code, 4, 3).'-'.substr((string) $place->certificate_code, 7));
+        $this->get(route('events.certificates.form', ['code' => $spaced]))->assertRedirect(route('events.certificates.check', $place->certificate_code));
+        $this->get(route('events.certificates.form', ['code' => 'abc']))->assertRedirect(route('events.certificates.form'))->assertSessionHasErrors('code');
     }
 
     public function test_attending_an_induction_event_fills_in_the_application_step(): void
@@ -190,7 +202,21 @@ class AttendanceCpdTest extends TestCase
             ->where('items.0.hours', 3)
             ->where('items.1.source', 'self')
             ->where('years.0.total', 9.5)
-            ->where('years.0.verified', 3));
+            ->where('years.0.verified', 3)
+            ->where('statement_url', route('membership.cpd.statement')));
+
+        // The statement: the year's activities, the verified one with its check code.
+        $code = $place->refresh()->certificate_code;
+        $this->assertNotNull($code);
+        $this->get(route('membership.cpd.statement', ['year' => 2026]))->assertOk()
+            ->assertSee('Activities in 2026')
+            ->assertSee('Systematic reviews short course')
+            ->assertSee('Check code '.$code)
+            ->assertSee('9.5 hours');
+        $this->get(route('membership.cpd.statement', ['year' => 2025]))->assertOk()->assertSee('No activities on record for 2025.');
+        $this->get(route('membership.cpd.statement', ['year' => 'all']))->assertOk()->assertSee('Every activity on record');
+        $this->actingAs(User::factory()->create())->get(route('membership.cpd.statement'))->assertRedirect(route('membership.show'));
+        $this->actingAs($member);
 
         // Only their own entries can be changed.
         $entry = CpdEntry::query()->sole();

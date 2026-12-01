@@ -10,6 +10,7 @@ use App\Models\Opportunity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,9 +25,13 @@ class OpportunityController extends Controller
     public function index(Request $request): Response
     {
         $show = in_array($request->query('show'), self::TABS, true) ? (string) $request->query('show') : 'open';
+        $search = Str::limit(trim((string) $request->query('search', '')), 100, '');
+        $like = '%'.str_replace(['%', '_', '\\'], '', $search).'%';
 
         $items = $this->tab($show)
             ->with('suggester')
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
+                ->where('title', 'like', $like)->orWhere('organisation', 'like', $like)))
             ->orderBy('closes_on', $show === 'closed' || $show === 'declined' ? 'desc' : 'asc')
             ->paginate(25)
             ->withQueryString()
@@ -35,15 +40,24 @@ class OpportunityController extends Controller
                 'title' => $item->title,
                 'kind' => $item->kind->label(),
                 'organisation' => $item->organisation,
+                'location' => $item->location,
                 'closes' => $item->closes_on->format('j M Y'),
+                // Whole days until it closes: negative once closed.
+                'days' => (int) today()->diffInDays($item->closes_on, false),
                 'members_only' => $item->members_only,
+                'status' => $item->status->value,
                 'suggested_by' => $item->suggester?->name,
+                'sent' => $item->created_at->format('j M Y'),
+                'sent_days' => (int) $item->created_at->startOfDay()->diffInDays(now()->startOfDay(), absolute: true),
+                'decline_reason' => $item->decline_reason,
                 'edit_url' => route('admin.opportunities.edit', $item),
+                'public_url' => $item->status === OpportunityStatus::Published ? route('opportunities.show', $item->slug) : null,
             ]);
 
         return Inertia::render('admin/opportunities/index', [
             'items' => $items,
             'show' => $show,
+            'search' => $search,
             'counts' => collect(self::TABS)->mapWithKeys(fn (string $tab) => [$tab => $this->tab($tab)->count()]),
         ]);
     }
@@ -89,6 +103,7 @@ class OpportunityController extends Controller
                 'suggested_by' => $opportunity->suggester?->name,
                 'suggested_on' => $opportunity->suggested_by ? $opportunity->created_at->format('j M Y') : null,
                 'decline_reason' => $opportunity->decline_reason,
+                'suggestion_note' => $opportunity->suggestion_note,
                 'public_url' => $opportunity->isPublished() ? route('opportunities.show', $opportunity->slug) : null,
             ],
         ]);

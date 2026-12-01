@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Site;
 
+use App\Enums\Opportunities\OpportunityKind;
 use App\Http\Controllers\Controller;
 use App\Membership\EventRegistrations;
 use App\Models\Opportunity;
+use App\Support\CalendarFile;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Inertia\Inertia;
@@ -19,8 +21,18 @@ class OpportunityController extends Controller
 {
     public function index(Request $request): View
     {
+        $kind = OpportunityKind::tryFrom((string) $request->query('kind', ''));
+        $open = Opportunity::query()->open()->orderBy('closes_on')->orderBy('title')->get();
+
         return view('site.opportunities', [
-            'opportunities' => Opportunity::query()->open()->orderBy('closes_on')->orderBy('title')->get(),
+            'opportunities' => $kind ? $open->where('kind', $kind)->values() : $open,
+            'kind' => $kind,
+            // Kinds with something open, and how many, for the filter chips.
+            'kinds' => collect(OpportunityKind::cases())
+                ->map(fn (OpportunityKind $case) => ['kind' => $case, 'count' => $open->where('kind', $case)->count()])
+                ->filter(fn (array $row) => $row['count'] > 0)
+                ->values(),
+            'total' => $open->count(),
             'isMember' => $request->user() !== null && EventRegistrations::isCurrentMember($request->user()),
             'signedIn' => $request->user() !== null,
         ]);
@@ -36,11 +48,34 @@ class OpportunityController extends Controller
             // Members-only details stay hidden from everyone else.
             'canSee' => ! $opportunity->members_only || $isMember,
             'signedIn' => $request->user() !== null,
+            // Whole days until it closes: 0 on the day, negative once closed.
+            'daysLeft' => (int) today()->diffInDays($opportunity->closes_on, false),
             'paragraphs' => collect(preg_split('/\R{2,}/', trim((string) $opportunity->description)) ?: [])
                 ->map(fn (string $paragraph) => trim($paragraph))
                 ->filter()
                 ->values(),
         ]);
+    }
+
+    /**
+     * The closing date as an all-day calendar reminder. Members-only ones
+     * only for current members; never once closed.
+     */
+    public function calendar(Request $request, string $slug): SymfonyResponse
+    {
+        $opportunity = Opportunity::query()->where('status', 'published')->where('slug', $slug)->firstOrFail();
+        $isMember = $request->user() !== null && EventRegistrations::isCurrentMember($request->user());
+        abort_if($opportunity->isClosed() || ($opportunity->members_only && ! $isMember), 404);
+
+        $url = route('opportunities.show', $opportunity->slug);
+
+        return CalendarFile::download([
+            'uid' => 'opportunity-'.$opportunity->id,
+            'day' => $opportunity->closes_on,
+            'summary' => 'Closes: '.$opportunity->title,
+            'description' => $opportunity->organisation.'. '.$opportunity->summary."\n\n".$url,
+            'url' => $url,
+        ], $opportunity->slug.'-deadline');
     }
 
     /**

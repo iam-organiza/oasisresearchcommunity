@@ -4,14 +4,25 @@ namespace App\Http\Controllers\Membership;
 
 use App\Account\Fees;
 use App\Enums\Account\ChargeKind;
+use App\Enums\Events\EventStatus;
+use App\Enums\Events\RegistrationStatus;
+use App\Enums\MemberPostStatus;
 use App\Enums\Membership\ApplicationStatus;
+use App\Enums\Services\RequestStatus as ServiceStatus;
 use App\Http\Controllers\Controller;
 use App\Membership\ApplicationSteps;
+use App\Membership\CpdRecord;
 use App\Membership\GradeOffer;
 use App\Membership\Journey;
 use App\Models\Charge;
+use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\MemberPost;
+use App\Models\Membership;
 use App\Models\MembershipApplication;
+use App\Models\Opportunity;
 use App\Models\Region;
+use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -71,6 +82,8 @@ class MembershipController extends Controller
                     'amount' => $next['left'],
                     'on' => $next['due_on']->format('j M Y'),
                 ] : null,
+                // Live figures for "What your membership gives you" (review PV5, 2026-11-30).
+                'activity' => $membership->number ? self::activity($request->user(), $membership) : null,
                 // How they receive their induction: at the ceremony, or the pack posted (OASIS, 2026-11-27).
                 'induction' => [
                     'choice' => $membership->induction_delivery,
@@ -140,5 +153,40 @@ class MembershipController extends Controller
         $charge = $user->charges()->with('payments')->where('kind', ChargeKind::Exam->value)->whereNull('cancelled_at')->latest('id')->first();
 
         return $charge instanceof Charge ? $charge->isSettled() : null;
+    }
+
+    /**
+     * What is going on for the member, for the benefit tiles on their home:
+     * CPD this year, events booked and coming up, open opportunities, their
+     * service requests and posts, their chapter and directory listing.
+     *
+     * @return array<string, mixed>
+     */
+    private static function activity(User $user, Membership $membership): array
+    {
+        $year = (int) now()->format('Y');
+        $cpd = collect(CpdRecord::byYear(CpdRecord::items($user)))->firstWhere('year', $year);
+
+        return [
+            'cpd_hours' => (float) ($cpd['total'] ?? 0),
+            'events_booked' => EventRegistration::query()->where('user_id', $user->id)
+                ->where('status', '!=', RegistrationStatus::Withdrawn->value)
+                ->whereHas('event', fn ($query) => $query->where('status', EventStatus::Published->value)->where('ends_at', '>=', now()))
+                ->count(),
+            'events_coming' => Event::query()->where('status', EventStatus::Published->value)->where('ends_at', '>=', now())->count(),
+            'opportunities_open' => Opportunity::query()->open()->count(),
+            'quotes_waiting' => ServiceRequest::query()->where('user_id', $user->id)->where('status', ServiceStatus::Quoted->value)->count(),
+            'services_open' => ServiceRequest::query()->where('user_id', $user->id)
+                ->whereIn('status', [ServiceStatus::Sent->value, ServiceStatus::Quoted->value, ServiceStatus::Accepted->value, ServiceStatus::InProgress->value])
+                ->count(),
+            'posts_waiting' => MemberPost::query()->where('user_id', $user->id)->where('status', MemberPostStatus::Submitted->value)->count(),
+            'posts_published' => MemberPost::query()->where('user_id', $user->id)->where('status', MemberPostStatus::Published->value)->count(),
+            'chapter' => $membership->state ? ['name' => $membership->state->name, 'url' => route('chapters.show', $membership->state->slug)] : null,
+            'listed' => (bool) $user->researchProfile()->value('listed'),
+            'links' => [
+                'events' => route('events.index'),
+                'opportunities' => route('opportunities.index'),
+            ],
+        ];
     }
 }

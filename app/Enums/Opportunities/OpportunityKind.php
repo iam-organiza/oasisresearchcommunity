@@ -25,6 +25,18 @@ enum OpportunityKind: string
         };
     }
 
+    /** For filters and headings: "Scholarships", "Other". */
+    public function plural(): string
+    {
+        return match ($this) {
+            self::Scholarship => 'Scholarships',
+            self::Grant => 'Grants',
+            self::Job => 'Jobs',
+            self::Consultancy => 'Consultancies',
+            self::Other => 'Other',
+        };
+    }
+
     /**
      * @return list<array{value: string, label: string}>
      */
