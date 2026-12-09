@@ -3,7 +3,6 @@
 namespace App\Community;
 
 use App\Enums\Events\EventStatus;
-use App\Enums\Opportunities\OpportunityStatus;
 use App\Http\Controllers\Membership\DirectoryController;
 use App\Membership\EventRegistrations;
 use App\Membership\MembershipMail;
@@ -19,11 +18,9 @@ use App\Models\Post;
 use App\Models\User;
 use App\Notifications\Community\FeedItemHidden;
 use App\Notifications\Community\FeedReported;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -50,40 +47,47 @@ final class Feed
     }
 
     /**
-     * The newest items, as many as asked for: "Show older" asks for more
-     * (the address keeps the number, so likes and comments on older posts
-     * come back to the same list).
+     * The newest members' posts, as many as asked for: "Show older" asks
+     * for more (the address keeps the number, so likes and comments on
+     * older posts come back to the same list). Each post carries the day
+     * it belongs under (Today, Yesterday, Monday, 3 Nov 2026).
      *
      * @return array{items: list<array<array-key, mixed>>, more: bool}
      */
     public static function page(User $viewer, int $limit = self::PER_PAGE): array
     {
         $limit = max(self::PER_PAGE, min($limit, self::MAX_SHOWN));
-        $before = now()->addSecond();
-        $take = $limit + 1;
-
-        $items = collect()
-            ->concat(self::posts($viewer, $before, $take))
-            ->concat(self::articles($before, $take))
-            ->concat(self::events($before, $take))
-            ->concat(self::opportunities($before, $take))
-            ->concat(self::newMembers($before, $take))
-            ->sortByDesc('at')
-            ->values();
+        $posts = self::posts($viewer, $limit + 1);
 
         return [
-            'items' => array_values($items->take($limit)->map(fn (array $item) => [...$item, 'when' => self::when(CarbonImmutable::parse($item['at']))])->all()),
-            'more' => $items->count() > $limit && $limit < self::MAX_SHOWN,
+            'items' => array_slice($posts, 0, $limit),
+            'more' => count($posts) > $limit && $limit < self::MAX_SHOWN,
+        ];
+    }
+
+    /**
+     * What is new across OASIS, for the side of the feed: events coming up,
+     * opportunities closing soonest, the newest Knowledge Base articles and
+     * members who joined in the last 60 days and chose to be in the directory.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public static function news(): array
+    {
+        return [
+            'events' => self::events(),
+            'opportunities' => self::opportunities(),
+            'articles' => self::articles(),
+            'members' => self::newMembers(),
         ];
     }
 
     /**
      * @return list<array<string, mixed>>
      */
-    private static function posts(User $viewer, CarbonInterface $before, int $take): array
+    private static function posts(User $viewer, int $take): array
     {
         $posts = FeedPost::query()->visibleTo($viewer)
-            ->where('created_at', '<', $before)
             ->with(['user.membership', 'comments' => fn ($query) => $query->visibleTo($viewer)->oldest()->with('user.membership')])
             ->withCount('likes')
             ->withExists(['likes as liked' => fn ($query) => $query->where('user_id', $viewer->id)])
@@ -101,6 +105,8 @@ final class Feed
             'key' => "post-{$post->id}",
             'id' => $post->id,
             'at' => $post->created_at->toIso8601String(),
+            'day' => self::day($post->created_at),
+            'when' => self::when($post->created_at),
             'author' => self::author($post->user, $profiles),
             'body' => $post->body,
             'mine' => $post->user_id === $viewer->id,
@@ -124,37 +130,15 @@ final class Feed
     /**
      * @return list<array<string, mixed>>
      */
-    private static function articles(CarbonInterface $before, int $take): array
+    private static function events(): array
     {
-        return array_values(Post::query()->live()->whereNotNull('published_at')->where('published_at', '<', $before)
-            ->orderByDesc('published_at')->limit($take)->get()
-            ->map(fn (Post $post) => [
-                'kind' => 'article',
-                'key' => "article-{$post->id}",
-                'at' => $post->published_at->toIso8601String(),
-                'label' => 'New in the Knowledge Base',
-                'title' => $post->title,
-                'text' => $post->excerpt ? Str::limit(strip_tags($post->excerpt), 180) : null,
-                'meta' => $post->author_name ? "By {$post->author_name}" : null,
-                'url' => route('posts.show', $post->slug),
-            ])->all());
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private static function events(CarbonInterface $before, int $take): array
-    {
-        return array_values(Event::query()->where('status', EventStatus::Published->value)->whereNotNull('published_at')->where('published_at', '<', $before)
-            ->orderByDesc('published_at')->limit($take)->get()
+        return array_values(Event::query()->where('status', EventStatus::Published->value)->where('ends_at', '>=', now())
+            ->orderBy('starts_at')->limit(3)->get()
             ->map(fn (Event $event) => [
-                'kind' => 'event',
                 'key' => "event-{$event->id}",
-                'at' => $event->published_at->toIso8601String(),
-                'label' => 'New event',
                 'title' => $event->title,
-                'text' => $event->summary ? Str::limit($event->summary, 180) : null,
-                'meta' => $event->starts_at->format('j M Y, g:i a').($event->venue ? " · {$event->venue}" : ' · Online'),
+                'meta' => $event->starts_at->format('D j M, g:i a').' · '.($event->venue ?: 'Online'),
+                'flag' => self::soon($event->starts_at, 'Starts'),
                 'url' => route('events.show', $event->slug),
             ])->all());
     }
@@ -162,19 +146,31 @@ final class Feed
     /**
      * @return list<array<string, mixed>>
      */
-    private static function opportunities(CarbonInterface $before, int $take): array
+    private static function opportunities(): array
     {
-        return array_values(Opportunity::query()->where('status', OpportunityStatus::Published->value)->whereNotNull('published_at')->where('published_at', '<', $before)
-            ->orderByDesc('published_at')->limit($take)->get()
+        return array_values(Opportunity::query()->open()->orderBy('closes_on')->orderBy('id')->limit(3)->get()
             ->map(fn (Opportunity $opportunity) => [
-                'kind' => 'opportunity',
                 'key' => "opportunity-{$opportunity->id}",
-                'at' => $opportunity->published_at->toIso8601String(),
-                'label' => "New opportunity: {$opportunity->kind->label()}",
                 'title' => $opportunity->title,
-                'text' => $opportunity->summary ? Str::limit($opportunity->summary, 180) : null,
-                'meta' => trim(($opportunity->organisation ?? '').' · Closes '.$opportunity->closes_on->format('j M Y'), ' ·'),
+                'meta' => trim($opportunity->kind->label().' · '.($opportunity->organisation ?? ''), ' ·'),
+                'flag' => self::soon($opportunity->closes_on, 'Closes'),
                 'url' => route('opportunities.show', $opportunity->slug),
+            ])->all());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function articles(): array
+    {
+        return array_values(Post::query()->live()->whereNotNull('published_at')->where('published_at', '<=', now())
+            ->orderByDesc('published_at')->limit(3)->get()
+            ->map(fn (Post $post) => [
+                'key' => "article-{$post->id}",
+                'title' => $post->title,
+                'meta' => $post->published_at->format('j M Y').($post->author_name ? " · {$post->author_name}" : ''),
+                'flag' => null,
+                'url' => route('posts.show', $post->slug),
             ])->all());
     }
 
@@ -183,20 +179,18 @@ final class Feed
      *
      * @return list<array<string, mixed>>
      */
-    private static function newMembers(CarbonInterface $before, int $take): array
+    private static function newMembers(): array
     {
-        return array_values(DirectoryController::listed()->whereNotNull('memberships.number')->where('memberships.activated_at', '<', $before)
+        return array_values(DirectoryController::listed()->whereNotNull('memberships.number')
+            ->where('memberships.activated_at', '>=', now()->subDays(60))
             ->select('memberships.*', 'users.user_ref', 'users.first_name', 'users.last_name')
             ->with('state')
-            ->orderByDesc('memberships.activated_at')->limit($take)->get()
+            ->orderByDesc('memberships.activated_at')->limit(4)->get()
             ->map(fn (Membership $membership) => [
-                'kind' => 'member',
                 'key' => "member-{$membership->id}",
-                'at' => $membership->activated_at->toIso8601String(),
-                'label' => 'New member',
                 'title' => trim($membership->getAttribute('first_name').' '.$membership->getAttribute('last_name')),
-                'text' => null,
-                'meta' => $membership->grade->label().($membership->state ? " · {$membership->state->name} chapter" : ''),
+                'meta' => $membership->grade->label().($membership->state ? " · {$membership->state->name}" : ''),
+                'flag' => null,
                 'url' => route('members.show', $membership->getAttribute('user_ref')),
             ])->all());
     }
@@ -223,6 +217,31 @@ final class Feed
             'grade' => $user->membership?->grade->label(),
             'profile_url' => $profiles->has($user->id) ? route('members.show', $profiles->get($user->id)) : null,
         ];
+    }
+
+    /**
+     * "Starts today", "Closes in 3 days": only within a week.
+     */
+    private static function soon(CarbonInterface $at, string $verb): ?string
+    {
+        $days = (int) today()->diffInDays($at->copy()->startOfDay(), false);
+
+        return match (true) {
+            $days < 0 || $days > 7 => null,
+            $days === 0 => "{$verb} today",
+            $days === 1 => "{$verb} tomorrow",
+            default => "{$verb} in {$days} days",
+        };
+    }
+
+    private static function day(CarbonInterface $at): string
+    {
+        return match (true) {
+            $at->isToday() => 'Today',
+            $at->isYesterday() => 'Yesterday',
+            $at->greaterThan(today()->subDays(6)) => $at->format('l'),
+            default => $at->format('j F Y'),
+        };
     }
 
     private static function when(CarbonInterface $at): string

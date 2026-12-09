@@ -217,4 +217,47 @@ class CommunityFeedTest extends TestCase
         $this->actingAs($ada)->get(route('membership.community', ['shown' => 30]))->assertInertia(fn (Assert $page) => $page
             ->has('items', 20)->where('more', false));
     }
+
+    public function test_posts_carry_their_day_and_news_sits_beside_them(): void
+    {
+        $ada = $this->member();
+        FeedPost::query()->forceCreate(['user_id' => $ada->id, 'body' => 'Today.']);
+        FeedPost::query()->forceCreate(['user_id' => $ada->id, 'body' => 'Yesterday.', 'created_at' => now()->subDay()]);
+        FeedPost::query()->forceCreate(['user_id' => $ada->id, 'body' => 'Long ago.', 'created_at' => now()->subDays(30)]);
+
+        $this->actingAs($ada)->get(route('membership.community'))->assertInertia(fn (Assert $page) => $page
+            ->has('items', 3)
+            ->where('items.0.day', 'Today')
+            ->where('items.1.day', 'Yesterday')
+            ->where('items.2.day', now()->subDays(30)->format('j F Y'))
+            ->has('news.events')->has('news.opportunities')->has('news.articles')
+            // Ada joined a month ago, so she shows as a new member only if she is in the directory.
+            ->has('news.members'));
+    }
+
+    public function test_reports_wait_longest_first_with_the_writer_and_who_decided(): void
+    {
+        $ada = $this->member();
+        $ben = $this->member('Ben');
+        $editor = $this->editor();
+        $old = FeedPost::query()->forceCreate(['user_id' => $ada->id, 'body' => 'Older report.']);
+        $new = FeedPost::query()->forceCreate(['user_id' => $ada->id, 'body' => 'Newer report.']);
+        FeedPost::query()->forceCreate(['user_id' => $ada->id, 'body' => 'Hidden before.', 'hidden_at' => now()->subWeek(), 'hidden_reason' => 'Off topic.']);
+        FeedReport::query()->forceCreate(['user_id' => $ben->id, 'feed_post_id' => $new->id, 'reason' => 'spam']);
+        FeedReport::query()->forceCreate(['user_id' => $ben->id, 'feed_post_id' => $old->id, 'reason' => 'abusive', 'created_at' => now()->subDays(5)]);
+
+        $this->actingAs($editor)->get(route('admin.community-reports.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('items.0.body', 'Older report.')
+            ->where('items.0.waiting_days', 5)
+            ->where('items.0.writer.grade', 'Member')
+            ->where('items.0.writer.written', 3)
+            ->where('items.0.writer.hidden_before', 1)
+            ->where('items.1.waiting_days', 0)
+            ->where('starters.0.reason', 'Spam or advertising'));
+
+        $this->actingAs($editor)->post(route('admin.community-reports.keep'), ['kind' => 'post', 'id' => $old->id]);
+        $this->actingAs($editor)->get(route('admin.community-reports.index', ['show' => 'decided']))->assertInertia(fn (Assert $page) => $page
+            ->where('items.0.outcome', 'kept')
+            ->where('items.0.decider', $editor->name));
+    }
 }

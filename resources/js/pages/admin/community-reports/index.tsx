@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useConfirm } from '@/components/confirm-dialog';
 import Heading from '@/components/heading';
+import { initials } from '@/components/membership/directory';
 import { FieldError, fieldClass } from '@/components/membership/form-bits';
 import { Button } from '@/components/ui/button';
 import { useCurrentUrl } from '@/hooks/use-current-url';
@@ -22,24 +23,63 @@ type Item = {
     kind: 'post' | 'comment';
     id: number;
     body: string;
-    writer: string;
+    writer: {
+        name: string;
+        grade: string | null;
+        /** Posts and comments they have on the feed, this one included. */
+        written: number;
+        hidden_before: number;
+    };
     written: string;
     on_post: { writer: string | null; body: string } | null;
     hidden: boolean;
     hidden_reason: string | null;
+    waiting_days: number;
     outcome: 'hidden' | 'kept' | null;
     decided: string | null;
+    decider: string | null;
     reports: Report[];
 };
+
+type Starter = { reason: string; text: string };
 
 const TABS = [
     { value: 'open', label: 'To decide' },
     { value: 'decided', label: 'Decided' },
 ] as const;
 
-function HideForm({ item, onCancel }: { item: Item; onCancel: () => void }) {
+const REASON_MAX = 500;
+
+function plural(count: number, one: string, many: string) {
+    return `${count} ${count === 1 ? one : many}`;
+}
+
+function waitingLabel(days: number) {
+    if (days === 0) {
+        return 'Reported today';
+    }
+
+    return days === 1 ? 'Waiting 1 day' : `Waiting ${days} days`;
+}
+
+function HideForm({
+    item,
+    starters,
+    onCancel,
+}: {
+    item: Item;
+    starters: Starter[];
+    onCancel: () => void;
+}) {
     const form = useForm({ kind: item.kind, id: item.id, reason: '' });
     const fieldId = `hide-${item.key}`;
+    const length = form.data.reason.trim().length;
+    // Offer the wording for the reasons members gave first.
+    const given = new Set(item.reports.map((report) => report.reason));
+    const ordered = [
+        ...starters.filter((starter) => given.has(starter.reason)),
+        ...starters.filter((starter) => !given.has(starter.reason)),
+    ];
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -47,25 +87,51 @@ function HideForm({ item, onCancel }: { item: Item; onCancel: () => void }) {
     };
 
     return (
-        <form onSubmit={submit} className="grid gap-2">
-            <label htmlFor={fieldId} className="font-semibold">
-                Why is it hidden?
-            </label>
-            <p className="text-sm text-muted-foreground">
-                The writer gets this in an email, with what they wrote.
-            </p>
+        <form onSubmit={submit} className="grid gap-3">
+            <div className="grid gap-1">
+                <label htmlFor={fieldId} className="font-semibold">
+                    Why is it hidden?
+                </label>
+                <p className="text-sm text-muted-foreground">
+                    The writer gets this in an email, with what they wrote.
+                    Start from a wording or write your own.
+                </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {ordered.map((starter) => (
+                    <button
+                        key={starter.reason}
+                        type="button"
+                        onClick={() => form.setData('reason', starter.text)}
+                        className="min-h-8 rounded-full px-3 text-sm font-medium ring-1 ring-border ring-inset hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    >
+                        {starter.reason}
+                    </button>
+                ))}
+            </div>
             <textarea
                 id={fieldId}
                 rows={3}
-                maxLength={500}
+                maxLength={REASON_MAX}
                 value={form.data.reason}
                 onChange={(event) => form.setData('reason', event.target.value)}
                 aria-invalid={Boolean(form.errors.reason)}
+                aria-describedby={`${fieldId}-count`}
                 className={fieldClass}
             />
-            <FieldError message={form.errors.reason} />
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <FieldError message={form.errors.reason} />
+                <p
+                    id={`${fieldId}-count`}
+                    className="ml-auto text-sm text-muted-foreground tabular-nums"
+                >
+                    {length < 5
+                        ? 'At least 5 characters'
+                        : `${form.data.reason.length} of ${REASON_MAX}`}
+                </p>
+            </div>
             <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={form.processing}>
+                <Button type="submit" disabled={form.processing || length < 5}>
                     Hide and email the writer
                 </Button>
                 <Button type="button" variant="secondary" onClick={onCancel}>
@@ -76,10 +142,62 @@ function HideForm({ item, onCancel }: { item: Item; onCancel: () => void }) {
     );
 }
 
-function ReportCard({ item, decided }: { item: Item; decided: boolean }) {
+function WriterCard({ writer }: { writer: Item['writer'] }) {
+    return (
+        <div className="flex items-center gap-3">
+            <span
+                aria-hidden
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-navy text-sm font-semibold text-white dark:bg-brand-on-dark dark:text-brand-navy"
+            >
+                {initials(writer.name)}
+            </span>
+            <p className="grid min-w-0 text-sm leading-snug">
+                <span className="font-semibold">
+                    {writer.name}
+                    {writer.grade && (
+                        <span className="font-normal text-muted-foreground">
+                            , {writer.grade}
+                        </span>
+                    )}
+                </span>
+                <span className="text-muted-foreground">
+                    {plural(
+                        writer.written,
+                        'post or comment',
+                        'posts and comments',
+                    )}{' '}
+                    on the feed ·{' '}
+                    <span
+                        className={cn(
+                            writer.hidden_before > 0 &&
+                                'font-medium text-brand-crimson-strong dark:text-brand-crimson',
+                        )}
+                    >
+                        {writer.hidden_before === 0
+                            ? 'nothing hidden before'
+                            : `${plural(writer.hidden_before, 'item', 'items')} hidden before`}
+                    </span>
+                </span>
+            </p>
+        </div>
+    );
+}
+
+function CaseRow({
+    item,
+    decided,
+    staleAfter,
+    starters,
+}: {
+    item: Item;
+    decided: boolean;
+    staleAfter: number;
+    starters: Starter[];
+}) {
     const [hiding, setHiding] = useState(false);
     const { confirm, dialog } = useConfirm();
-    const what = item.kind === 'post' ? 'post' : 'comment';
+    const what = item.kind;
+    const stale = item.waiting_days > staleAfter;
 
     const onKeep = async () => {
         if (
@@ -116,91 +234,137 @@ function ReportCard({ item, decided }: { item: Item; decided: boolean }) {
 
     return (
         <article
-            aria-label={`Reported ${what} by ${item.writer}`}
-            className="grid gap-4 rounded-card border border-border bg-background p-5"
+            aria-label={`Reported ${what} by ${item.writer.name}`}
+            className={cn(
+                'overflow-hidden rounded-card border bg-background',
+                stale && !decided
+                    ? 'border-brand-crimson-strong/40 dark:border-brand-crimson/50'
+                    : 'border-border',
+            )}
         >
-            <header className="flex flex-wrap items-baseline justify-between gap-2">
-                <p>
-                    <span className="font-semibold">{item.writer}</span>
+            <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-muted/50 px-5 py-3">
+                <p className="text-sm">
+                    <span className="font-semibold">
+                        {what === 'post' ? 'Post' : 'Comment'}
+                    </span>
                     <span className="text-muted-foreground">
                         {' '}
-                        wrote this {what} · {item.written}
+                        written {item.written}
                     </span>
                 </p>
-                {decided && (
+                {decided ? (
+                    <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <span
+                            className={cn(
+                                'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                                item.hidden
+                                    ? 'bg-brand-crimson-strong text-white'
+                                    : 'bg-brand-navy text-white dark:bg-brand-on-dark dark:text-brand-navy',
+                            )}
+                        >
+                            {item.hidden ? 'Hidden' : 'Kept up'}
+                        </span>
+                        <span className="text-muted-foreground">
+                            {item.decider
+                                ? `by ${item.decider}, ${item.decided}`
+                                : item.decided}
+                        </span>
+                    </p>
+                ) : (
                     <span
                         className={cn(
                             'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                            item.hidden
+                            stale
                                 ? 'bg-brand-crimson-strong text-white'
                                 : 'ring-1 ring-border ring-inset',
                         )}
                     >
-                        {item.hidden ? 'Hidden' : 'Kept'} · {item.decided}
+                        {waitingLabel(item.waiting_days)}
                     </span>
                 )}
             </header>
 
-            {item.on_post && (
-                <p className="border-l-2 border-border pl-3 text-sm text-muted-foreground">
-                    On a post by {item.on_post.writer ?? 'a member'}: “
-                    {item.on_post.body}”
-                </p>
-            )}
+            <div className="grid gap-6 p-5 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+                <div className="grid content-start gap-4">
+                    {item.on_post && (
+                        <p className="border-l-2 border-border pl-3 text-sm text-muted-foreground">
+                            A reply to {item.on_post.writer ?? 'a member'}: “
+                            {item.on_post.body}”
+                        </p>
+                    )}
+                    <blockquote
+                        className={cn(
+                            'rounded-control bg-muted p-4 [overflow-wrap:anywhere] whitespace-pre-line',
+                            item.hidden && 'text-muted-foreground',
+                        )}
+                    >
+                        {item.body}
+                    </blockquote>
+                    <WriterCard writer={item.writer} />
+                </div>
 
-            <blockquote className="rounded-control bg-muted p-4 [overflow-wrap:anywhere] whitespace-pre-line">
-                {item.body}
-            </blockquote>
+                <div className="grid content-start gap-5 xl:border-l xl:border-border xl:pl-6">
+                    <div className="grid gap-3">
+                        <h3 className="font-semibold">
+                            {plural(item.reports.length, 'report', 'reports')}
+                        </h3>
+                        <ul className="grid gap-3">
+                            {item.reports.map((report) => (
+                                <li
+                                    key={report.id}
+                                    className="grid gap-0.5 text-sm"
+                                >
+                                    <span className="font-semibold">
+                                        {report.reason}
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                        {report.by}, {report.when}
+                                    </span>
+                                    {report.note && (
+                                        <span className="mt-1 border-l-2 border-border pl-2.5">
+                                            “{report.note}”
+                                        </span>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
 
-            <div className="grid gap-2">
-                <h3 className="font-semibold">
-                    {item.reports.length === 1
-                        ? '1 report'
-                        : `${item.reports.length} reports`}
-                </h3>
-                <ul className="grid gap-2 text-sm">
-                    {item.reports.map((report) => (
-                        <li key={report.id}>
-                            <span className="font-medium">{report.reason}</span>
-                            <span className="text-muted-foreground">
-                                {' '}
-                                · {report.by} · {report.when}
+                    {item.hidden && item.hidden_reason && (
+                        <div className="grid gap-1 rounded-control border border-brand-crimson-strong/30 bg-brand-crimson-strong/5 p-3 text-sm dark:border-brand-crimson/40 dark:bg-brand-crimson/10">
+                            <span className="font-semibold">
+                                Reason sent to the writer
                             </span>
-                            {report.note && (
-                                <span className="block text-muted-foreground">
-                                    “{report.note}”
-                                </span>
-                            )}
-                        </li>
-                    ))}
-                </ul>
+                            <span>{item.hidden_reason}</span>
+                        </div>
+                    )}
+
+                    {!decided && hiding && (
+                        <HideForm
+                            item={item}
+                            starters={starters}
+                            onCancel={() => setHiding(false)}
+                        />
+                    )}
+                    {!decided && !hiding && (
+                        <div className="flex flex-wrap gap-2">
+                            <Button onClick={() => setHiding(true)}>
+                                Hide it
+                            </Button>
+                            <Button variant="outline" onClick={onKeep}>
+                                Keep it up
+                            </Button>
+                        </div>
+                    )}
+                    {decided && item.hidden && (
+                        <div>
+                            <Button variant="outline" onClick={onRestore}>
+                                Show it again
+                            </Button>
+                        </div>
+                    )}
+                </div>
             </div>
-
-            {item.hidden && item.hidden_reason && (
-                <p className="text-sm">
-                    <span className="font-semibold">Reason sent: </span>
-                    {item.hidden_reason}
-                </p>
-            )}
-
-            {!decided && hiding && (
-                <HideForm item={item} onCancel={() => setHiding(false)} />
-            )}
-            {!decided && !hiding && (
-                <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => setHiding(true)}>Hide it</Button>
-                    <Button variant="outline" onClick={onKeep}>
-                        Keep it up
-                    </Button>
-                </div>
-            )}
-            {decided && item.hidden && (
-                <div>
-                    <Button variant="outline" onClick={onRestore}>
-                        Show it again
-                    </Button>
-                </div>
-            )}
             {dialog}
         </article>
     );
@@ -210,10 +374,14 @@ export default function CommunityReports({
     items,
     show,
     open,
+    staleAfter,
+    starters,
 }: {
     items: Item[];
     show: 'open' | 'decided';
     open: number;
+    staleAfter: number;
+    starters: Starter[];
 }) {
     const { currentUrl } = useCurrentUrl();
     setLayoutProps({
@@ -226,7 +394,7 @@ export default function CommunityReports({
             <div className="w-full max-w-7xl px-4 py-8 md:px-8 md:py-10 xl:px-12">
                 <Heading
                     title="Community reports"
-                    description="Posts and comments members reported on the community feed. They stay up until you decide: hide one with a reason for the writer, or keep it up."
+                    description="Posts and comments members reported on the community feed, longest waiting first. They stay up until you decide."
                 />
 
                 <nav
@@ -281,12 +449,14 @@ export default function CommunityReports({
                             : 'Nothing decided in the last 90 days.'}
                     </div>
                 ) : (
-                    <div className="grid items-start gap-4 xl:grid-cols-2">
+                    <div className="grid gap-4">
                         {items.map((item) => (
-                            <ReportCard
+                            <CaseRow
                                 key={item.key}
                                 item={item}
                                 decided={show === 'decided'}
+                                staleAfter={staleAfter}
+                                starters={starters}
                             />
                         ))}
                     </div>

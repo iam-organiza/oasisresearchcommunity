@@ -3,6 +3,7 @@ import {
     BookOpen,
     Briefcase,
     CalendarDays,
+    ChevronRight,
     EyeOff,
     Flag,
     Heart,
@@ -28,6 +29,9 @@ import {
 } from '@/components/ui/dialog';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { cn } from '@/lib/utils';
+import { knowledgeBase } from '@/routes';
+import { index as allEvents } from '@/routes/events';
+import { index as directory } from '@/routes/members';
 import { community } from '@/routes/membership';
 import { destroy as destroyComment } from '@/routes/membership/community/comments';
 import {
@@ -37,6 +41,7 @@ import {
     store as storePost,
 } from '@/routes/membership/community/posts';
 import { store as storeReport } from '@/routes/membership/community/reports';
+import { index as allOpportunities } from '@/routes/opportunities';
 
 type Author = {
     name: string;
@@ -59,6 +64,8 @@ type PostItem = {
     kind: 'post';
     key: string;
     id: number;
+    /** Today, Yesterday, a weekday, or the date: the heading it sits under. */
+    day: string;
     when: string;
     author: Author;
     body: string;
@@ -70,23 +77,28 @@ type PostItem = {
     comments: FeedComment[];
 };
 
-type ActivityItem = {
-    kind: 'article' | 'event' | 'opportunity' | 'member';
+/** One line in the Across OASIS rail. */
+type NewsItem = {
     key: string;
-    when: string;
-    label: string;
     title: string;
-    text: string | null;
-    meta: string | null;
+    meta: string;
+    /** "Starts tomorrow", "Closes in 3 days": only within a week. */
+    flag: string | null;
     url: string;
 };
 
-type Item = PostItem | ActivityItem;
+type News = {
+    events: NewsItem[];
+    opportunities: NewsItem[];
+    articles: NewsItem[];
+    members: NewsItem[];
+};
 
 type Props = {
-    items: Item[];
+    items: PostItem[];
     shown: number;
     more: boolean;
+    news: News;
     step: number;
     limits: { post: number; comment: number };
     reasons: Option[];
@@ -94,13 +106,6 @@ type Props = {
 };
 
 type ReportTarget = { post_id?: number; comment_id?: number; what: string };
-
-const ACTIVITY_ICONS: Record<ActivityItem['kind'], LucideIcon> = {
-    article: BookOpen,
-    event: CalendarDays,
-    opportunity: Briefcase,
-    member: UserPlus,
-};
 
 /** Web addresses in a post become links; everything else stays plain text. */
 function Linked({ text }: { text: string }) {
@@ -166,12 +171,11 @@ function AuthorName({ author }: { author: Author }) {
 
 function Byline({ author, when }: { author: Author; when: string }) {
     return (
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <p className="grid min-w-0 text-sm leading-snug">
             <AuthorName author={author} />
-            {author.grade && (
-                <span className="text-muted-foreground">{author.grade}</span>
-            )}
-            <span className="text-muted-foreground">{when}</span>
+            <span className="text-muted-foreground">
+                {author.grade ? `${author.grade} · ${when}` : when}
+            </span>
         </p>
     );
 }
@@ -238,7 +242,7 @@ function Composer({ me, max }: { me: Props['me']; max: number }) {
                     </label>
                     <textarea
                         id="new-post"
-                        rows={3}
+                        rows={2}
                         maxLength={max}
                         value={form.data.body}
                         onChange={(event) =>
@@ -247,7 +251,11 @@ function Composer({ me, max }: { me: Props['me']; max: number }) {
                         placeholder="Share an update, ask a question, or call for co-authors"
                         aria-invalid={Boolean(form.errors.body)}
                         aria-describedby="new-post-help"
-                        className={cn(fieldClass, 'min-h-24 resize-y')}
+                        className={cn(
+                            fieldClass,
+                            'min-h-12 resize-y transition-[min-height] focus:min-h-28 motion-reduce:transition-none',
+                            form.data.body !== '' && 'min-h-28',
+                        )}
                     />
                     <FieldError message={form.errors.body} />
                 </div>
@@ -426,7 +434,12 @@ function PostCard({
     return (
         <article
             aria-label={`Post by ${post.author.name}`}
-            className="grid gap-3 rounded-card border border-border bg-background p-4 md:p-5"
+            className={cn(
+                'grid gap-3 rounded-card border bg-background p-4 md:p-5',
+                hidden
+                    ? 'border-dashed border-brand-crimson-strong/40 dark:border-brand-crimson/40'
+                    : 'border-border',
+            )}
         >
             <header className="flex items-center gap-3">
                 <Avatar name={post.author.name} />
@@ -435,7 +448,12 @@ function PostCard({
             {post.hidden_reason !== null && (
                 <HiddenNotice reason={post.hidden_reason} what="post" />
             )}
-            <p className="[overflow-wrap:anywhere] whitespace-pre-line">
+            <p
+                className={cn(
+                    '[overflow-wrap:anywhere] whitespace-pre-line',
+                    hidden && 'text-muted-foreground',
+                )}
+            >
                 <Linked text={post.body} />
             </p>
             <div className="-ml-2.5 flex flex-wrap items-center gap-1">
@@ -522,37 +540,131 @@ function PostCard({
     );
 }
 
-function ActivityCard({ item }: { item: ActivityItem }) {
-    const Icon = ACTIVITY_ICONS[item.kind];
+const NEWS_SECTIONS: {
+    key: keyof News;
+    title: string;
+    icon: LucideIcon;
+    all: { label: string; href: string; inertia?: boolean };
+}[] = [
+    {
+        key: 'events',
+        title: 'Coming up',
+        icon: CalendarDays,
+        all: { label: 'All events', href: allEvents.url() },
+    },
+    {
+        key: 'opportunities',
+        title: 'Closing soon',
+        icon: Briefcase,
+        all: { label: 'All opportunities', href: allOpportunities.url() },
+    },
+    {
+        key: 'articles',
+        title: 'New in the Knowledge Base',
+        icon: BookOpen,
+        all: { label: 'The Knowledge Base', href: knowledgeBase.url() },
+    },
+    {
+        key: 'members',
+        title: 'New members',
+        icon: UserPlus,
+        all: {
+            label: 'Member directory',
+            href: directory.url(),
+            inertia: true,
+        },
+    },
+];
+
+/** What is new across OASIS: beside the posts on wide screens, a tab on phones. */
+function AcrossOasis({ news }: { news: News }) {
+    const sections = NEWS_SECTIONS.filter(
+        (section) => news[section.key].length > 0,
+    );
 
     return (
-        <article className="relative flex gap-3 rounded-card border border-dashed border-border px-4 py-3.5 md:px-5">
-            <span
-                aria-hidden
-                className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-brand-navy dark:text-brand-on-dark"
+        <section
+            aria-labelledby="across-oasis"
+            className="rounded-card border border-border bg-background"
+        >
+            <h2
+                id="across-oasis"
+                className="border-b border-border px-5 py-3.5 font-semibold"
             >
-                <Icon className="size-5" />
-            </span>
-            <div className="grid min-w-0 gap-0.5">
-                <p className="text-sm text-muted-foreground">
-                    {item.label} · {item.when}
+                Across OASIS
+            </h2>
+            {sections.length === 0 ? (
+                <p className="px-5 py-4 text-sm text-muted-foreground">
+                    No events, opportunities or new members right now.
                 </p>
-                <h3 className="font-semibold">
-                    <a
-                        href={item.url}
-                        className="outline-none after:absolute after:inset-0 after:rounded-card hover:underline focus-visible:underline"
-                    >
-                        {item.title}
-                    </a>
-                </h3>
-                {item.text && (
-                    <p className="line-clamp-2 text-sm text-muted-foreground">
-                        {item.text}
-                    </p>
-                )}
-                {item.meta && <p className="text-sm">{item.meta}</p>}
-            </div>
-        </article>
+            ) : (
+                <div className="divide-y divide-border">
+                    {sections.map((section) => {
+                        const Icon = section.icon;
+                        const linkClass =
+                            'inline-flex min-h-8 items-center gap-1 text-sm font-medium text-brand-navy hover:underline focus-visible:underline focus-visible:outline-none dark:text-brand-on-dark';
+
+                        return (
+                            <div
+                                key={section.key}
+                                className="grid gap-2 px-5 py-4"
+                            >
+                                <h3 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                                    <Icon className="size-4" aria-hidden />
+                                    {section.title}
+                                </h3>
+                                <ul className="grid gap-3">
+                                    {news[section.key].map((item) => (
+                                        <li
+                                            key={item.key}
+                                            className="grid gap-0.5"
+                                        >
+                                            <a
+                                                href={item.url}
+                                                className="leading-snug font-semibold hover:underline focus-visible:underline focus-visible:outline-none"
+                                            >
+                                                {item.title}
+                                            </a>
+                                            <span className="text-sm text-muted-foreground">
+                                                {item.meta}
+                                            </span>
+                                            {item.flag && (
+                                                <span className="text-sm font-medium text-brand-crimson-strong dark:text-brand-crimson">
+                                                    {item.flag}
+                                                </span>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                                {section.all.inertia ? (
+                                    <Link
+                                        href={section.all.href}
+                                        className={linkClass}
+                                    >
+                                        {section.all.label}
+                                        <ChevronRight
+                                            className="size-4"
+                                            aria-hidden
+                                        />
+                                    </Link>
+                                ) : (
+                                    <a
+                                        href={section.all.href}
+                                        className={linkClass}
+                                    >
+                                        {section.all.label}
+                                        <ChevronRight
+                                            className="size-4"
+                                            aria-hidden
+                                        />
+                                    </a>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
     );
 }
 
@@ -664,7 +776,7 @@ function ReportDialog({
     );
 }
 
-/** The feed's rules: beside it on wide screens, after it on phones. */
+/** The feed's rules, folded under the rail. */
 function HowItWorks() {
     const points = [
         {
@@ -686,14 +798,15 @@ function HowItWorks() {
     ];
 
     return (
-        <aside
-            aria-labelledby="how-it-works"
-            className="rounded-card border border-border bg-background p-5 lg:sticky lg:top-6"
-        >
-            <h2 id="how-it-works" className="mb-3 font-semibold">
+        <details className="group rounded-card border border-border bg-background">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-card px-5 font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
                 How the feed works
-            </h2>
-            <dl className="grid gap-3 text-sm">
+                <ChevronRight
+                    className="size-4 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                    aria-hidden
+                />
+            </summary>
+            <dl className="grid gap-3 px-5 pb-5 text-sm">
                 {points.map((point) => (
                     <div key={point.title} className="grid gap-0.5">
                         <dt className="font-medium">{point.title}</dt>
@@ -701,7 +814,7 @@ function HowItWorks() {
                     </div>
                 ))}
             </dl>
-        </aside>
+        </details>
     );
 }
 
@@ -717,6 +830,7 @@ export default function Community({
     items,
     shown,
     more,
+    news,
     step,
     limits,
     reasons,
@@ -728,6 +842,21 @@ export default function Community({
     });
     const { confirm, dialog } = useConfirm();
     const [reporting, setReporting] = useState<ReportTarget | null>(null);
+    // Phones show one column at a time; wide screens show both.
+    const [view, setView] = useState<'posts' | 'news'>('posts');
+    const days = items.reduce<{ day: string; posts: PostItem[] }[]>(
+        (groups, post) => {
+            const last = groups.at(-1);
+            if (last && last.day === post.day) {
+                last.posts.push(post);
+            } else {
+                groups.push({ day: post.day, posts: [post] });
+            }
+
+            return groups;
+        },
+        [],
+    );
 
     const deletePost = async (id: number) => {
         if (
@@ -762,37 +891,74 @@ export default function Community({
             <div className="w-full max-w-7xl px-4 py-8 md:px-8 md:py-10 xl:px-12">
                 <Heading
                     title="Community feed"
-                    description="Updates from OASIS members, and what is new across OASIS. Only current members can see it."
+                    description="What members are working on and asking about, with what is new across OASIS. Only current members can see it."
                 />
 
-                <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,48rem)_minmax(16rem,20rem)]">
-                    <div className="grid min-w-0 gap-4">
+                <div
+                    role="group"
+                    aria-label="Show"
+                    className="mb-5 grid grid-cols-2 rounded-control bg-muted p-1 lg:hidden"
+                >
+                    {(
+                        [
+                            ['posts', "Members' posts"],
+                            ['news', 'Across OASIS'],
+                        ] as const
+                    ).map(([value, label]) => (
+                        <button
+                            key={value}
+                            type="button"
+
+                            aria-pressed={view === value}
+                            onClick={() => setView(value)}
+                            className="min-h-10 rounded-control text-sm font-medium text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,48rem)_minmax(16rem,22rem)]">
+                    <div
+                        className={cn(
+                            'grid min-w-0 gap-4',
+                            view === 'news' && 'max-lg:hidden',
+                        )}
+                    >
                         <Composer me={me} max={limits.post} />
 
                         {items.length === 0 ? (
                             <Empty>
-                                Nothing here yet. Write the first post: say what
-                                you are working on, or ask other members a
-                                question.
+                                No posts yet. Write the first one: say what you
+                                are working on, or ask other members a question.
                             </Empty>
                         ) : (
-                            <ol className="grid gap-4" aria-label="Feed">
-                                {items.map((item) => (
-                                    <li key={item.key}>
-                                        {item.kind === 'post' ? (
-                                            <PostCard
-                                                post={item}
-                                                maxComment={limits.comment}
-                                                onReport={setReporting}
-                                                onDeletePost={deletePost}
-                                                onDeleteComment={deleteComment}
-                                            />
-                                        ) : (
-                                            <ActivityCard item={item} />
-                                        )}
-                                    </li>
-                                ))}
-                            </ol>
+                            days.map((group) => (
+                                <section
+                                    key={group.day}
+                                    aria-label={group.day}
+                                    className="grid gap-3"
+                                >
+                                    <h2 className="flex items-center gap-3 pt-2 text-sm font-semibold text-muted-foreground after:h-px after:flex-1 after:bg-border">
+                                        {group.day}
+                                    </h2>
+                                    <ol className="grid gap-4">
+                                        {group.posts.map((post) => (
+                                            <li key={post.key}>
+                                                <PostCard
+                                                    post={post}
+                                                    maxComment={limits.comment}
+                                                    onReport={setReporting}
+                                                    onDeletePost={deletePost}
+                                                    onDeleteComment={
+                                                        deleteComment
+                                                    }
+                                                />
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </section>
+                            ))
                         )}
 
                         {more && (
@@ -806,13 +972,21 @@ export default function Community({
                                         preserveState
                                         replace
                                     >
-                                        Show older
+                                        Show older posts
                                     </Link>
                                 </Button>
                             </div>
                         )}
                     </div>
-                    <HowItWorks />
+                    <div
+                        className={cn(
+                            'grid gap-4',
+                            view === 'posts' && 'max-lg:hidden',
+                        )}
+                    >
+                        <AcrossOasis news={news} />
+                        <HowItWorks />
+                    </div>
                 </div>
             </div>
 
