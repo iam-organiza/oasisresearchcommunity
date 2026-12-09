@@ -33,6 +33,7 @@ class CommunityController extends Controller
             'items' => $page['items'],
             'shown' => count($page['items']),
             'more' => $page['more'],
+            'news' => Feed::news(),
             'step' => Feed::PER_PAGE,
             'limits' => ['post' => Feed::POST_MAX, 'comment' => Feed::COMMENT_MAX],
             'reasons' => collect(FeedReport::REASONS)->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values(),
