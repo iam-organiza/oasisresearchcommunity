@@ -54,7 +54,7 @@ final class Feed
      * (the address keeps the number, so likes and comments on older posts
      * come back to the same list).
      *
-     * @return array{items: list<array<string, mixed>>, more: bool}
+     * @return array{items: list<array<array-key, mixed>>, more: bool}
      */
     public static function page(User $viewer, int $limit = self::PER_PAGE): array
     {
@@ -72,15 +72,15 @@ final class Feed
             ->values();
 
         return [
-            'items' => $items->take($limit)->map(fn (array $item) => [...$item, 'when' => self::when(CarbonImmutable::parse($item['at']))])->values()->all(),
+            'items' => array_values($items->take($limit)->map(fn (array $item) => [...$item, 'when' => self::when(CarbonImmutable::parse($item['at']))])->all()),
             'more' => $items->count() > $limit && $limit < self::MAX_SHOWN,
         ];
     }
 
     /**
-     * @return Collection<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
-    private static function posts(User $viewer, CarbonInterface $before, int $take): Collection
+    private static function posts(User $viewer, CarbonInterface $before, int $take): array
     {
         $posts = FeedPost::query()->visibleTo($viewer)
             ->where('created_at', '<', $before)
@@ -96,7 +96,7 @@ final class Feed
         $profiles = self::profileRefs($authors->all());
         $reportedComments = FeedReport::query()->where('user_id', $viewer->id)->whereIn('feed_comment_id', $posts->flatMap(fn (FeedPost $post) => $post->comments->pluck('id')))->pluck('feed_comment_id')->flip();
 
-        return $posts->map(fn (FeedPost $post) => [
+        return array_values($posts->map(fn (FeedPost $post) => [
             'kind' => 'post',
             'key' => "post-{$post->id}",
             'id' => $post->id,
@@ -118,15 +118,15 @@ final class Feed
                 'reported' => $reportedComments->has($comment->id),
                 'hidden_reason' => $comment->hidden_at !== null ? $comment->hidden_reason : null,
             ])->all(),
-        ]);
+        ])->all());
     }
 
     /**
-     * @return Collection<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
-    private static function articles(CarbonInterface $before, int $take): Collection
+    private static function articles(CarbonInterface $before, int $take): array
     {
-        return Post::query()->live()->whereNotNull('published_at')->where('published_at', '<', $before)
+        return array_values(Post::query()->live()->whereNotNull('published_at')->where('published_at', '<', $before)
             ->orderByDesc('published_at')->limit($take)->get()
             ->map(fn (Post $post) => [
                 'kind' => 'article',
@@ -137,15 +137,15 @@ final class Feed
                 'text' => $post->excerpt ? Str::limit(strip_tags($post->excerpt), 180) : null,
                 'meta' => $post->author_name ? "By {$post->author_name}" : null,
                 'url' => route('posts.show', $post->slug),
-            ]);
+            ])->all());
     }
 
     /**
-     * @return Collection<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
-    private static function events(CarbonInterface $before, int $take): Collection
+    private static function events(CarbonInterface $before, int $take): array
     {
-        return Event::query()->where('status', EventStatus::Published->value)->whereNotNull('published_at')->where('published_at', '<', $before)
+        return array_values(Event::query()->where('status', EventStatus::Published->value)->whereNotNull('published_at')->where('published_at', '<', $before)
             ->orderByDesc('published_at')->limit($take)->get()
             ->map(fn (Event $event) => [
                 'kind' => 'event',
@@ -156,15 +156,15 @@ final class Feed
                 'text' => $event->summary ? Str::limit($event->summary, 180) : null,
                 'meta' => $event->starts_at->format('j M Y, g:i a').($event->venue ? " · {$event->venue}" : ' · Online'),
                 'url' => route('events.show', $event->slug),
-            ]);
+            ])->all());
     }
 
     /**
-     * @return Collection<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
-    private static function opportunities(CarbonInterface $before, int $take): Collection
+    private static function opportunities(CarbonInterface $before, int $take): array
     {
-        return Opportunity::query()->where('status', OpportunityStatus::Published->value)->whereNotNull('published_at')->where('published_at', '<', $before)
+        return array_values(Opportunity::query()->where('status', OpportunityStatus::Published->value)->whereNotNull('published_at')->where('published_at', '<', $before)
             ->orderByDesc('published_at')->limit($take)->get()
             ->map(fn (Opportunity $opportunity) => [
                 'kind' => 'opportunity',
@@ -173,19 +173,19 @@ final class Feed
                 'label' => "New opportunity: {$opportunity->kind->label()}",
                 'title' => $opportunity->title,
                 'text' => $opportunity->summary ? Str::limit($opportunity->summary, 180) : null,
-                'meta' => trim(($opportunity->organisation ?? '').($opportunity->closes_on ? ' · Closes '.$opportunity->closes_on->format('j M Y') : ''), ' ·'),
+                'meta' => trim(($opportunity->organisation ?? '').' · Closes '.$opportunity->closes_on->format('j M Y'), ' ·'),
                 'url' => route('opportunities.show', $opportunity->slug),
-            ]);
+            ])->all());
     }
 
     /**
      * New members, only those who chose to be in the directory.
      *
-     * @return Collection<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
-    private static function newMembers(CarbonInterface $before, int $take): Collection
+    private static function newMembers(CarbonInterface $before, int $take): array
     {
-        return DirectoryController::listed()->whereNotNull('memberships.number')->where('memberships.activated_at', '<', $before)
+        return array_values(DirectoryController::listed()->whereNotNull('memberships.number')->where('memberships.activated_at', '<', $before)
             ->select('memberships.*', 'users.user_ref', 'users.first_name', 'users.last_name')
             ->with('state')
             ->orderByDesc('memberships.activated_at')->limit($take)->get()
@@ -198,13 +198,13 @@ final class Feed
                 'text' => null,
                 'meta' => $membership->grade->label().($membership->state ? " · {$membership->state->name} chapter" : ''),
                 'url' => route('members.show', $membership->getAttribute('user_ref')),
-            ]);
+            ])->all());
     }
 
     /**
      * Directory links for the writers who are listed there.
      *
-     * @param  list<int>  $userIds
+     * @param  array<mixed>  $userIds
      * @return Collection<int, string>
      */
     private static function profileRefs(array $userIds): Collection

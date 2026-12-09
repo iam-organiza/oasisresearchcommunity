@@ -102,8 +102,8 @@ class CommunityController extends Controller
         ], ['reason.required' => 'Choose why you are reporting it.']);
 
         $item = isset($data['post_id'])
-            ? FeedPost::query()->findOrFail($data['post_id'])
-            : FeedComment::query()->findOrFail($data['comment_id']);
+            ? FeedPost::query()->findOrFail((int) $data['post_id'])
+            : FeedComment::query()->findOrFail((int) $data['comment_id']);
         Feed::report($request->user(), $item, $data['reason'], $data['note'] ?? null);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Reported. The editors will look at it.']);
 

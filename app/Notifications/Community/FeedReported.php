@@ -29,7 +29,7 @@ class FeedReported extends Notification
         $what = $this->report->feed_post_id ? 'post' : 'comment';
         $facts = [
             ['Reason', $this->report->reasonLabel()],
-            ['Written by', $item?->user?->name ?? 'Unknown'],
+            ['Written by', $item?->user->name ?? 'Unknown'],
             ['It says', Str::limit((string) $item?->body, 200)],
         ];
         if ($this->report->note) {
