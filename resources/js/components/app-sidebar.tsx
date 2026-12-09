@@ -330,7 +330,7 @@ export function AppSidebar() {
     const withLocks = (items: (NavItem & { currentOnly?: boolean })[]) =>
         items.map(({ currentOnly, ...item }) => ({
             ...item,
-            locked: Boolean(currentOnly) && !auth.isCurrentMember,
+            locked: Boolean(currentOnly) && !auth.opensMemberAreas,
         }));
     const groups = [
         {

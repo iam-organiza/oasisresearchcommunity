@@ -29,7 +29,7 @@ final class ServiceRequests
 
     public static function canRequest(User $user): bool
     {
-        return EventRegistrations::isCurrentMember($user);
+        return MemberAccess::opensMemberAreas($user);
     }
 
     /**

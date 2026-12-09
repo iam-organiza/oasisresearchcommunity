@@ -260,4 +260,24 @@ class CommunityFeedTest extends TestCase
             ->where('items.0.outcome', 'kept')
             ->where('items.0.decider', $editor->name));
     }
+
+    public function test_an_admin_without_a_membership_gets_into_the_member_areas(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'first_name' => 'Ola', 'last_name' => 'Admin']);
+        $registrar = User::factory()->create(['role' => 'registrar']);
+
+        $this->actingAs($admin)->post(route('membership.community.posts.store'), ['body' => 'Welcome, everyone.'])->assertRedirect();
+        $this->actingAs($admin)->get(route('membership.community'))->assertInertia(fn (Assert $page) => $page
+            ->component('membership/community/index')
+            ->where('items.0.author.grade', 'Admin')
+            ->where('auth.opensMemberAreas', true)
+            ->where('auth.isCurrentMember', false));
+        $this->actingAs($admin)->get(route('members.index'))->assertInertia(fn (Assert $page) => $page->component('directory/index'));
+        $this->actingAs($admin)->get(route('membership.posts.index'))->assertInertia(fn (Assert $page) => $page->component('membership/posts/index'));
+        $this->actingAs($admin)->get(route('membership.services.index'))->assertInertia(fn (Assert $page) => $page->component('membership/services'));
+
+        // Other staff roles still need a membership.
+        $this->actingAs($registrar)->get(route('membership.community'))->assertInertia(fn (Assert $page) => $page
+            ->component('membership/locked')->where('auth.opensMemberAreas', false));
+    }
 }
