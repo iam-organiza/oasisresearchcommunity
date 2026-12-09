@@ -14,8 +14,10 @@ use Illuminate\Database\Eloquent\Builder;
  * after the decision, or 2 years when the applicant asked us to keep them
  * in case they reapply. This follows the NDPA 2023 GAID default of ending
  * storage within 6 months once the purpose is done, unless the person
- * consents to longer. Evidence sent with a declined upgrade request goes
- * 6 months after its decision as well. Runs nightly from the scheduler.
+ * consents to longer. Evidence sent with an upgrade request goes 6 months
+ * after the decision too, whatever it was (approved, declined or withdrawn:
+ * privacy policy answers, 2026-12-08); the decision itself stays. Runs
+ * nightly from the scheduler.
  */
 class PruneApplicationDocuments extends Command
 {
@@ -53,10 +55,14 @@ class PruneApplicationDocuments extends Command
 
         $this->info(($this->option('dry-run') ? 'Would delete' : 'Deleted')." {$files} file(s) from {$due->count()} declined application(s).");
 
-        // Evidence sent with a declined upgrade request (phase 2) goes 6 months after the decision too.
+        // Evidence sent with an upgrade request goes 6 months after the decision too. A withdrawn
+        // request has no decision date, so its last change counts.
+        $cutoff = now()->subMonths(6);
         $requests = UpgradeRequest::query()
-            ->where('status', 'declined')
-            ->where('decided_at', '<=', now()->subMonths(6))
+            ->where('status', '!=', 'pending')
+            ->where(fn (Builder $query) => $query
+                ->where('decided_at', '<=', $cutoff)
+                ->orWhere(fn (Builder $withdrawn) => $withdrawn->whereNull('decided_at')->where('updated_at', '<=', $cutoff)))
             ->whereHas('documents')
             ->with('documents')
             ->get();
@@ -64,7 +70,7 @@ class PruneApplicationDocuments extends Command
         if (! $this->option('dry-run')) {
             $requests->each(fn (UpgradeRequest $request) => $request->documents->each->delete());
         }
-        $this->info(($this->option('dry-run') ? 'Would delete' : 'Deleted')." {$upgradeFiles} file(s) from {$requests->count()} declined upgrade request(s).");
+        $this->info(($this->option('dry-run') ? 'Would delete' : 'Deleted')." {$upgradeFiles} file(s) from {$requests->count()} decided upgrade request(s).");
 
         return self::SUCCESS;
     }

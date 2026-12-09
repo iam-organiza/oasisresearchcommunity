@@ -50,17 +50,18 @@ class MemberRegisterController extends Controller
         $counts = [
             'all' => $filtered()->count(),
             'active' => $filtered()->whereNotNull('activated_at')->whereNull('lapsed_at')->count(),
-            'awaiting' => $filtered()->whereNull('activated_at')->count(),
-            'lapsed' => $filtered()->whereNotNull('activated_at')->whereNotNull('lapsed_at')->count(),
+            // Members who closed their account show under All only, as Left.
+            'awaiting' => $filtered()->whereNull('activated_at')->whereNull('left_at')->count(),
+            'lapsed' => $filtered()->whereNotNull('activated_at')->whereNotNull('lapsed_at')->whereNull('left_at')->count(),
         ];
 
         $members = Membership::query()
-            ->with(['user:id,first_name,last_name,email', 'user.charges.payments', 'state.region'])
+            ->with(['user:id,first_name,last_name,email,closed_at', 'user.charges.payments', 'state.region'])
             ->when($grade, fn (Builder $query) => $query->where('grade', $grade->value))
             ->when($region, fn (Builder $query) => $query->whereHas('state', fn (Builder $state) => $state->where('region_id', $region)))
-            ->when($fees === 'awaiting', fn (Builder $query) => $query->whereNull('activated_at'))
+            ->when($fees === 'awaiting', fn (Builder $query) => $query->whereNull('activated_at')->whereNull('left_at'))
             ->when($fees === 'active', fn (Builder $query) => $query->whereNotNull('activated_at')->whereNull('lapsed_at'))
-            ->when($fees === 'lapsed', fn (Builder $query) => $query->whereNotNull('activated_at')->whereNotNull('lapsed_at'))
+            ->when($fees === 'lapsed', fn (Builder $query) => $query->whereNotNull('activated_at')->whereNotNull('lapsed_at')->whereNull('left_at'))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
                 ->where('number', 'like', "%{$search}%")
                 ->orWhereHas('user', fn (Builder $user) => $user
@@ -75,7 +76,8 @@ class MemberRegisterController extends Controller
                 'id' => $membership->id,
                 'number' => $membership->number,
                 'name' => $membership->user->name,
-                'email' => $membership->user->email,
+                // A closed account keeps only the name (privacy policy answers, 2026-12-08).
+                'email' => $membership->user->isClosed() ? 'Account closed' : $membership->user->email,
                 'grade' => $membership->grade->label(),
                 'chapter' => $membership->state ? "{$membership->state->name}, {$membership->state->region->name}" : null,
                 'joined_on' => $membership->joined_on->format('j M Y'),

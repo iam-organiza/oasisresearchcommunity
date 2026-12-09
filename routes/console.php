@@ -11,6 +11,9 @@ Artisan::command('inspire', function () {
 // Declined applications' documents are deleted after their keeping period (see the command).
 Schedule::command('membership:prune-documents')->dailyAt('02:30');
 
+// Service requests (6 years), closed accounts' payments (6 years) and the Journals check log (12 months).
+Schedule::command('privacy:prune-records')->dailyAt('02:50');
+
 // Rejected comments, with the email addresses on them, 90 days after rejection.
 Schedule::command('comments:prune-rejected')->dailyAt('02:40');
 
