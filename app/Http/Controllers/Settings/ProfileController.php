@@ -24,6 +24,8 @@ class ProfileController extends Controller
         return Inertia::render('settings/profile', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            // What deleting the account would do to this person's records.
+            'removal' => AccountRemoval::preview($request->user()),
         ]);
     }
 

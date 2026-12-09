@@ -4,6 +4,7 @@ namespace Tests\Feature\Membership;
 
 use App\Enums\Membership\Grade;
 use App\Models\Membership;
+use App\Models\MembershipApplication;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -59,6 +60,32 @@ class MemberAccessTest extends TestCase
         $this->actingAs($user)->get(route('membership.show'))->assertInertia(fn (Assert $page) => $page
             ->where('auth.access.action.label', 'Pay your dues')
             ->where('auth.access.has_number', true));
+        // Their way back is the dues, not the steps to join.
+        $this->actingAs($user)->get(route('membership.services.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('journey', []));
+    }
+
+    public function test_the_locked_page_shows_how_far_along_the_way_in_someone_is(): void
+    {
+        $this->actingAs(User::factory()->create())->get(route('members.index'))->assertInertia(fn (Assert $page) => $page
+            ->component('membership/locked')
+            ->has('journey', 6)
+            ->where('journey.0.key', 'apply')
+            ->where('journey.0.state', 'current')
+            ->where('journey.5.key', 'member')
+            ->where('journey.5.state', 'upcoming'));
+
+        $applicant = User::factory()->create();
+        MembershipApplication::query()->forceCreate([
+            'user_id' => $applicant->id, 'status' => 'offered', 'route' => 'exam',
+            'offered_grade' => Grade::Member, 'submitted_at' => now()->subDays(3),
+        ]);
+
+        $this->actingAs($applicant)->get(route('members.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('journey.0.state', 'done')
+            ->where('journey.1.key', 'offer')
+            ->where('journey.1.state', 'current')
+            ->where('auth.access.action.label', 'See your offer'));
     }
 
     public function test_a_current_member_has_nothing_locked(): void
