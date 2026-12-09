@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
@@ -128,5 +129,26 @@ class CloseAccountTest extends TestCase
             ->where('members.data.0.email', 'Account closed')
             ->where('members.data.0.status', 'Left')
             ->where('counts.lapsed', 0));
+    }
+
+    public function test_the_settings_page_says_what_deleting_would_do_to_their_own_records(): void
+    {
+        [$user] = $this->member();
+        CpdEntry::query()->forceCreate(['user_id' => $user->id, 'title' => 'Ethics course', 'activity_on' => '2026-11-20', 'hours' => 3]);
+
+        // Closed: the register entry and the payment stay; the unpaid subscription is cancelled.
+        $this->actingAs($user)->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page
+            ->where('removal.closes', true)
+            ->where('removal.number', 'OASIS/MEM/2025/0001')
+            ->where('removal.kept.payments', 1)
+            ->where('removal.deleted.cpd_entries', 1)
+            ->where('removal.deleted.unpaid_fees', 1)
+            ->missing('removal.deleted.feed_posts'));
+
+        // Nothing to keep: deleted outright, nothing listed as kept.
+        $this->actingAs(User::factory()->create())->get(route('profile.edit'))->assertInertia(fn (Assert $page) => $page
+            ->where('removal.closes', false)
+            ->where('removal.number', null)
+            ->where('removal.kept', []));
     }
 }

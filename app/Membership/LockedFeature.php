@@ -6,6 +6,7 @@ use App\Enums\Membership\Grade;
 use App\Enums\Services\Service;
 use App\Http\Controllers\Membership\DirectoryController;
 use App\Models\FeedPost;
+use App\Models\User;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,7 +25,31 @@ final class LockedFeature
         return Inertia::render('membership/locked', [
             'feature' => $feature,
             'facts' => self::facts($feature),
+            'journey' => self::journey(request()->user()),
         ]);
+    }
+
+    /**
+     * The person's way in (Apply to Member), so the locked page can show how
+     * far along they are. Empty for a lapsed member (their way back is the
+     * dues, which the panel's sentence names) and for members who joined
+     * before applications were online.
+     *
+     * @return list<array{key: string, label: string, state: string, detail: string|null}>
+     */
+    private static function journey(?User $user): array
+    {
+        if ($user === null) {
+            return [];
+        }
+
+        $membership = $user->membership()->first();
+
+        if ($membership?->lapsed_at !== null) {
+            return [];
+        }
+
+        return Journey::for($user, $user->latestApplication()->first(), $membership);
     }
 
     /**

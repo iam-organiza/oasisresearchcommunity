@@ -40,6 +40,48 @@ final class AccountRemoval
         return 'closed';
     }
 
+    /**
+     * What deleting this person's account would do to their own records, for
+     * the settings page's dialog: deleted outright or closed, what goes (with
+     * counts) and what OASIS keeps. Keys, not sentences: the page words them.
+     *
+     * @return array{closes: bool, number: string|null, deleted: array<string, int>, published_articles: int, kept: array<string, int>}
+     */
+    public static function preview(User $user): array
+    {
+        $id = $user->id;
+        $count = fn (string $table, string $column = 'user_id'): int => DB::table($table)->where($column, $id)->count();
+        $closes = self::hasRecordsToKeep($user);
+
+        $deleted = array_filter([
+            'research_profile' => $count('research_profiles'),
+            'publications' => $count('member_publications'),
+            'applications' => $count('membership_applications'),
+            'upgrade_requests' => $count('upgrade_requests'),
+            'event_places' => $count('event_registrations'),
+            'cpd_entries' => $count('cpd_entries'),
+            'feed_posts' => $count('feed_posts'),
+            'feed_comments' => $count('feed_comments'),
+            'knowledge_base_sends' => $count('member_posts'),
+            'unpaid_fees' => Charge::query()->where('user_id', $id)->whereNull('cancelled_at')->whereDoesntHave('payments')->count(),
+            'open_service_requests' => $closes ? ServiceRequest::query()->where('user_id', $id)->whereNull('closed_at')->count() : 0,
+        ]);
+
+        $kept = $closes ? array_filter([
+            'payments' => Payment::query()->where('user_id', $id)->count(),
+            'service_requests' => ServiceRequest::query()->where('user_id', $id)->count(),
+        ]) : [];
+
+        return [
+            'closes' => $closes,
+            'number' => $closes ? Membership::query()->where('user_id', $id)->value('number') : null,
+            'deleted' => $deleted,
+            // Published articles belong to the Knowledge Base and keep their byline.
+            'published_articles' => DB::table('member_posts')->where('user_id', $id)->whereNotNull('post_id')->count(),
+            'kept' => $kept,
+        ];
+    }
+
     public static function hasRecordsToKeep(User $user): bool
     {
         return Membership::query()->where('user_id', $user->id)->whereNotNull('number')->exists()
