@@ -58,7 +58,8 @@ final class AccountRemoval
             // What a deletion would have taken. Child rows (application documents and events,
             // exam answers, upgrade evidence rows) go with their parents by cascade.
             foreach (['profiles', 'research_profiles', 'member_publications', 'membership_applications', 'exam_attempts',
-                'upgrade_requests', 'event_registrations', 'cpd_entries', 'member_posts'] as $table) {
+                'upgrade_requests', 'event_registrations', 'cpd_entries', 'member_posts',
+                'feed_reports', 'feed_likes', 'feed_comments', 'feed_posts'] as $table) {
                 DB::table($table)->where('user_id', $id)->delete();
             }
             DB::table('opportunities')->where('suggested_by', $id)->update(['suggested_by' => null]);

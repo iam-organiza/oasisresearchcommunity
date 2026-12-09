@@ -1,5 +1,11 @@
 import { Head, setLayoutProps } from '@inertiajs/react';
-import { Handshake, PenLine, TrendingUp, Users } from 'lucide-react';
+import {
+    Handshake,
+    MessagesSquare,
+    PenLine,
+    TrendingUp,
+    Users,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import Heading from '@/components/heading';
 import {
@@ -10,13 +16,14 @@ import {
 import { Button } from '@/components/ui/button';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 
-type Feature = 'directory' | 'services' | 'posts' | 'upgrade';
+type Feature = 'directory' | 'services' | 'posts' | 'upgrade' | 'community';
 
 type Facts = {
     listed?: number;
     services?: { value: string; label: string; description: string }[];
     min_words?: number;
     grades?: { label: string; criteria: string[] }[];
+    recent_posts?: number;
 };
 
 type Content = {
@@ -100,6 +107,33 @@ const CONTENT: Record<Feature, Content> = {
                 text: grade.criteria.join(' '),
             })),
         action: 'Ask to move up',
+    },
+    community: {
+        title: 'Community feed',
+        icon: MessagesSquare,
+        intro: 'Talk with other OASIS members: share what you are working on, ask for help, and see what is new across OASIS.',
+        points: (facts) => [
+            {
+                title: 'Post an update',
+                text: 'A question, a call for co-authors, a paper you published or an event you are going to. Text and links.',
+            },
+            {
+                title: 'Like and comment',
+                text: 'Answer other members, and let them know their work was read.',
+            },
+            {
+                title: 'See what is new',
+                text: 'New Knowledge Base articles, events, opportunities and members appear in the same feed.',
+            },
+            {
+                title: 'Kept friendly',
+                text:
+                    facts.recent_posts && facts.recent_posts > 0
+                        ? `Members wrote ${facts.recent_posts.toLocaleString('en-NG')} ${facts.recent_posts === 1 ? 'post' : 'posts'} in the last 30 days. Only current members can read them, and the editors look at anything reported.`
+                        : 'Only current members can read it, and the editors look at anything reported.',
+            },
+        ],
+        action: 'Write a post',
     },
 };
 
