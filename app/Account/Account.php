@@ -231,7 +231,8 @@ final class Account
         ServiceRequests::sync($user);
 
         $membership = $user->membership()->first();
-        if (! $membership) {
+        // A closed account's entry stays as it was left: no reinstating, no new grade.
+        if (! $membership || $membership->hasLeft()) {
             return;
         }
 

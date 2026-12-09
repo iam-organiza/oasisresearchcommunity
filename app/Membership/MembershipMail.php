@@ -29,6 +29,11 @@ final class MembershipMail
         $recipients = is_iterable($notifiables) ? $notifiables : [$notifiables];
 
         foreach ($recipients as $recipient) {
+            // A closed account has no address left to write to.
+            if ($recipient instanceof User && $recipient->isClosed()) {
+                continue;
+            }
+
             try {
                 Notifier::send($recipient, $notification);
             } catch (Throwable $exception) {

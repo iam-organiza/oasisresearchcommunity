@@ -37,6 +37,7 @@ use function Illuminate\Support\defer;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $newsletter_opted_out_at
+ * @property Carbon|null $closed_at closed instead of deleted, to keep their register entry and payments (2026-12-08)
  */
 #[Fillable(['first_name', 'last_name', 'email', 'password'])]
 #[Appends(['name'])]
@@ -65,6 +66,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'newsletter_opted_out_at' => 'datetime',
+            'closed_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
@@ -81,14 +83,29 @@ class User extends Authenticatable implements MustVerifyEmail
         // cascade anyway, but a cascade skips each model's own clean-up, which removes the file
         // from disk: so the CV, application documents and upgrade evidence are deleted one by one.
         static::deleting(function (User $user): void {
-            $user->researchProfile()->first()?->delete();
-            ApplicationDocument::query()
-                ->whereIn('membership_application_id', MembershipApplication::query()->where('user_id', $user->id)->select('id'))
-                ->get()->each->delete();
-            UpgradeRequestDocument::query()
-                ->whereIn('upgrade_request_id', UpgradeRequest::query()->where('user_id', $user->id)->select('id'))
-                ->get()->each->delete();
+            $user->deletePrivateFiles();
         });
+    }
+
+    /**
+     * Deletes their private files one by one. A database cascade skips each model's own clean-up,
+     * which removes the file from disk: so the CV, application documents and upgrade evidence go
+     * through their models, both when the account is deleted and when it is closed.
+     */
+    public function deletePrivateFiles(): void
+    {
+        $this->researchProfile()->first()?->delete();
+        ApplicationDocument::query()
+            ->whereIn('membership_application_id', MembershipApplication::query()->where('user_id', $this->id)->select('id'))
+            ->get()->each->delete();
+        UpgradeRequestDocument::query()
+            ->whereIn('upgrade_request_id', UpgradeRequest::query()->where('user_id', $this->id)->select('id'))
+            ->get()->each->delete();
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->closed_at !== null;
     }
 
     /**

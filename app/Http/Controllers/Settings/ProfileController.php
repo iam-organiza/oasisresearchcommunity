@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Account\AccountRemoval;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
@@ -63,7 +64,8 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        // Deleted, or closed when the register entry, payments or service requests must be kept.
+        AccountRemoval::remove($user);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

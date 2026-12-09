@@ -43,7 +43,8 @@ class DeleteAccountFilesTest extends TestCase
 
         $this->actingAs($user)->delete(route('profile.destroy'), ['password' => 'password'])->assertSessionHasNoErrors();
 
-        $this->assertNull($user->fresh());
+        // On the register, so the account is closed rather than deleted (CloseAccountTest).
+        $this->assertTrue($user->fresh()->isClosed());
         Storage::disk('local')->assertMissing('applications/cv.pdf');
         Storage::disk('local')->assertMissing('upgrades/evidence.pdf');
         Storage::disk('local')->assertMissing('cvs/profile.pdf');

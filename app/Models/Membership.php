@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable $joined_on
  * @property CarbonImmutable|null $activated_at
  * @property CarbonImmutable|null $lapsed_at
+ * @property CarbonImmutable|null $left_at their account was closed; the entry stays on the register
  * @property string|null $induction_delivery 'ceremony' or 'post'
  * @property string|null $delivery_address
  * @property string|null $delivery_city
@@ -36,7 +37,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $pack_delivered_at
  * @property int $dues_parts
  */
-#[Fillable(['user_id', 'membership_application_id', 'number', 'grade', 'grade_since', 'state_id', 'joined_on', 'activated_at', 'lapsed_at', 'recorded_by'])]
+#[Fillable(['user_id', 'membership_application_id', 'number', 'grade', 'grade_since', 'state_id', 'joined_on', 'activated_at', 'lapsed_at', 'left_at', 'recorded_by'])]
 class Membership extends Model
 {
     /** Days after a subscription falls due before an unpaid member lapses (OASIS, 2026-11-27). */
@@ -66,11 +67,12 @@ class Membership extends Model
     /**
      * Where they stand, for the public check: 'current' (in good standing),
      * 'lapsed' (dues overdue past the grace period) or 'not_current'
-     * (the induction fee is no longer settled).
+     * (the induction fee is no longer settled, or they closed their account).
      */
     public function standing(): string
     {
         return match (true) {
+            $this->hasLeft() => 'not_current',
             $this->isActive() => 'current',
             $this->isLapsed() => 'lapsed',
             default => 'not_current',
@@ -88,6 +90,7 @@ class Membership extends Model
             'grade_since' => 'date',
             'activated_at' => 'datetime',
             'lapsed_at' => 'datetime',
+            'left_at' => 'datetime',
             'pack_posted_at' => 'datetime',
             'pack_delivered_at' => 'datetime',
             'dues_parts' => 'integer',
@@ -127,17 +130,28 @@ class Membership extends Model
      */
     public function isActive(): bool
     {
-        return $this->activated_at !== null && $this->lapsed_at === null;
+        return $this->activated_at !== null && $this->lapsed_at === null && $this->left_at === null;
     }
 
     public function isLapsed(): bool
     {
-        return $this->activated_at !== null && $this->lapsed_at !== null;
+        return $this->activated_at !== null && $this->lapsed_at !== null && $this->left_at === null;
+    }
+
+    /**
+     * They closed their account: the entry stays on the register, no longer
+     * current. Closing also sets lapsed_at, so every "current member" query
+     * leaves them out too.
+     */
+    public function hasLeft(): bool
+    {
+        return $this->left_at !== null;
     }
 
     public function statusLabel(): string
     {
         return match (true) {
+            $this->left_at !== null => 'Left',
             $this->activated_at === null => 'Awaiting induction fee',
             $this->lapsed_at !== null => 'Lapsed',
             default => 'Active',

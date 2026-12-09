@@ -18,7 +18,7 @@ class RunSubscriptions extends Command
 
     public function handle(): int
     {
-        Membership::query()->whereNotNull('activated_at')->with('user')->orderBy('id')
+        Membership::query()->whereNotNull('activated_at')->whereNull('left_at')->with('user')->orderBy('id')
             ->each(fn (Membership $membership) => Subscriptions::run($membership));
 
         return self::SUCCESS;

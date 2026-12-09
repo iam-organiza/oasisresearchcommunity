@@ -24,8 +24,7 @@ export default function DeleteUser() {
             <div>
                 <h2 className="font-semibold">Delete account</h2>
                 <p className="mt-1 text-muted-foreground">
-                    Delete your account and all of its resources. Please proceed
-                    with caution, this cannot be undone.
+                    Delete your account and your details. This cannot be undone.
                 </p>
             </div>
 
@@ -43,11 +42,22 @@ export default function DeleteUser() {
                     <DialogTitle>
                         Are you sure you want to delete your account?
                     </DialogTitle>
-                    <DialogDescription>
-                        Once your account is deleted, all of its resources and
-                        data will also be permanently deleted. Please enter your
-                        password to confirm you would like to permanently delete
-                        your account.
+                    <DialogDescription asChild>
+                        <div className="grid gap-2">
+                            <p>
+                                Your profile, applications, documents, events,
+                                CPD record and drafts are deleted, and you can
+                                no longer sign in.
+                            </p>
+                            <p>
+                                If you are on the register of members, OASIS
+                                keeps your entry (name, number, grade and dates)
+                                marked as left. Fees, payments and service
+                                requests are kept for 6 years, as our privacy
+                                policy explains.
+                            </p>
+                            <p>Enter your password to confirm.</p>
+                        </div>
                     </DialogDescription>
 
                     <Form
