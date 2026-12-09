@@ -4,7 +4,7 @@ namespace App\Community;
 
 use App\Enums\Events\EventStatus;
 use App\Http\Controllers\Membership\DirectoryController;
-use App\Membership\EventRegistrations;
+use App\Membership\MemberAccess;
 use App\Membership\MembershipMail;
 use App\Membership\Opportunities;
 use App\Models\Event;
@@ -43,7 +43,7 @@ final class Feed
 
     public static function canTake(User $user): bool
     {
-        return EventRegistrations::isCurrentMember($user);
+        return MemberAccess::opensMemberAreas($user);
     }
 
     /**
@@ -214,7 +214,8 @@ final class Feed
     {
         return [
             'name' => $user->name,
-            'grade' => $user->membership?->grade->label(),
+            // Admins without a membership post too: their role stands in for a grade.
+            'grade' => $user->membership?->grade->label() ?? ($user->role->isStaff() ? $user->role->label() : null),
             'profile_url' => $profiles->has($user->id) ? route('members.show', $profiles->get($user->id)) : null,
         ];
     }

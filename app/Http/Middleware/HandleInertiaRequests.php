@@ -62,6 +62,8 @@ class HandleInertiaRequests extends Middleware
                 'isMember' => (bool) $request->user()?->membership()->exists(),
                 // Active and not lapsed: the member directory is theirs.
                 'isCurrentMember' => (bool) $request->user()?->membership()->whereNotNull('activated_at')->whereNull('lapsed_at')->exists(),
+                // Current members and admins: the member areas in the sidebar open for them.
+                'opensMemberAreas' => $request->user() !== null && MemberAccess::opensMemberAreas($request->user()),
                 // What a non-member still needs, for the locked member pages and the sidebar locks.
                 'access' => fn () => $request->user() ? MemberAccess::for($request->user()) : null,
             ],

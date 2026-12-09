@@ -25,6 +25,8 @@ export type Auth = {
     isMember: boolean;
     /** Active and not lapsed: the member directory is open to them. */
     isCurrentMember: boolean;
+    /** Current members, and admins without a membership: the member areas open. */
+    opensMemberAreas: boolean;
     /** What a non-member still needs before the member features open. */
     access: MemberAccess | null;
 };

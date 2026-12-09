@@ -54,7 +54,7 @@ final class MemberPosts
 
     public static function canWrite(User $user): bool
     {
-        return EventRegistrations::isCurrentMember($user);
+        return MemberAccess::opensMemberAreas($user);
     }
 
     /**

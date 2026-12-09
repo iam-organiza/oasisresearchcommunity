@@ -3,6 +3,7 @@
 namespace App\Membership;
 
 use App\Enums\Membership\ApplicationStatus;
+use App\Enums\UserRole;
 use App\Models\User;
 
 /**
@@ -14,6 +15,18 @@ use App\Models\User;
  */
 final class MemberAccess
 {
+    /**
+     * Who gets into the members' areas (the community feed, the member
+     * directory, writing for the Knowledge Base, services): current members,
+     * and admins without a membership (user's decision, 2026-12-09). Member
+     * prices, the register and membership checks still go by membership
+     * alone (EventRegistrations::isCurrentMember).
+     */
+    public static function opensMemberAreas(User $user): bool
+    {
+        return $user->role === UserRole::Admin || EventRegistrations::isCurrentMember($user);
+    }
+
     /**
      * @return array{current: bool, has_record: bool, has_number: bool, need: string|null, action: array{label: string, url: string}|null}
      */
