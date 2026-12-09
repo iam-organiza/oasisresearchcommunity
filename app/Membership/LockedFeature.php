@@ -5,6 +5,7 @@ namespace App\Membership;
 use App\Enums\Membership\Grade;
 use App\Enums\Services\Service;
 use App\Http\Controllers\Membership\DirectoryController;
+use App\Models\FeedPost;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,7 +17,7 @@ use Inertia\Response;
  */
 final class LockedFeature
 {
-    public const FEATURES = ['directory', 'services', 'posts', 'upgrade'];
+    public const FEATURES = ['directory', 'services', 'posts', 'upgrade', 'community'];
 
     public static function render(string $feature): Response
     {
@@ -38,6 +39,8 @@ final class LockedFeature
             'directory' => ['listed' => DirectoryController::listed()->count()],
             'services' => ['services' => Service::options()],
             'posts' => ['min_words' => MemberPosts::MIN_WORDS],
+            // How lively it is, never who wrote what.
+            'community' => ['recent_posts' => FeedPost::query()->shown()->where('created_at', '>=', now()->subDays(30))->count()],
             'upgrade' => ['grades' => array_map(fn (Grade $grade) => [
                 'label' => $grade->label(),
                 'criteria' => $grade->criteria(),

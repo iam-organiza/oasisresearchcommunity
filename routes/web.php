@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\AccountController as AdminAccountController;
 use App\Http\Controllers\Admin\ApplicationReviewController;
 use App\Http\Controllers\Admin\ChapterController;
 use App\Http\Controllers\Admin\CommentController;
+use App\Http\Controllers\Admin\CommunityReportController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\EventRegistrationController as AdminEventRegistrationController;
 use App\Http\Controllers\Admin\Exam\PrepMaterialController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Admin\Website\SectionController as WebsiteSectionContro
 use App\Http\Controllers\Membership\ApplicationController;
 use App\Http\Controllers\Membership\ApplicationDocumentController;
 use App\Http\Controllers\Membership\CertificateController;
+use App\Http\Controllers\Membership\CommunityController;
 use App\Http\Controllers\Membership\CpdController;
 use App\Http\Controllers\Membership\DirectoryController;
 use App\Http\Controllers\Membership\EventController as MyEventsController;
@@ -141,6 +143,11 @@ Route::middleware(['auth', 'verified', 'staff'])->prefix('admin')->name('admin.'
         Route::get('member-posts/{memberPost}', [AdminMemberPostController::class, 'show'])->name('member-posts.show');
         Route::post('member-posts/{memberPost}/publish', [AdminMemberPostController::class, 'publish'])->name('member-posts.publish');
         Route::post('member-posts/{memberPost}/decision', [AdminMemberPostController::class, 'decide'])->name('member-posts.decide');
+        // Reported posts and comments from the members' community feed.
+        Route::get('community-reports', [CommunityReportController::class, 'index'])->name('community-reports.index');
+        Route::post('community-reports/hide', [CommunityReportController::class, 'hide'])->name('community-reports.hide');
+        Route::post('community-reports/keep', [CommunityReportController::class, 'keep'])->name('community-reports.keep');
+        Route::post('community-reports/restore', [CommunityReportController::class, 'restore'])->name('community-reports.restore');
 
         Route::get('comments', [CommentController::class, 'index'])->name('comments.index');
         Route::patch('comments/{comment}', [CommentController::class, 'update'])->name('comments.update');
@@ -273,6 +280,15 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::put('posts/{post}', [MemberPostController::class, 'update'])->middleware('throttle:30,1')->name('posts.update');
     Route::post('posts/{post}/take-back', [MemberPostController::class, 'takeBack'])->name('posts.take-back');
     Route::delete('posts/{post}', [MemberPostController::class, 'destroy'])->name('posts.destroy');
+
+    // The members' community feed (unparked 2026-12-09).
+    Route::get('community', [CommunityController::class, 'index'])->name('community');
+    Route::post('community/posts', [CommunityController::class, 'store'])->middleware('throttle:10,60')->name('community.posts.store');
+    Route::delete('community/posts/{post}', [CommunityController::class, 'destroy'])->name('community.posts.destroy');
+    Route::post('community/posts/{post}/like', [CommunityController::class, 'like'])->middleware('throttle:60,1')->name('community.posts.like');
+    Route::post('community/posts/{post}/comments', [CommunityController::class, 'comment'])->middleware('throttle:30,60')->name('community.posts.comment');
+    Route::delete('community/comments/{comment}', [CommunityController::class, 'destroyComment'])->name('community.comments.destroy');
+    Route::post('community/reports', [CommunityController::class, 'report'])->middleware('throttle:10,60')->name('community.reports.store');
 
     Route::get('opportunities/suggest', [OpportunitySuggestionController::class, 'show'])->name('opportunities.suggest');
     Route::post('opportunities/suggest', [OpportunitySuggestionController::class, 'store'])->middleware('throttle:10,1')->name('opportunities.suggest.store');

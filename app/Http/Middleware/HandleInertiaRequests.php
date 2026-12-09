@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Community\Feed;
 use App\Enums\CommentStatus;
 use App\Enums\MemberPostStatus;
 use App\Enums\Opportunities\OpportunityStatus;
@@ -79,6 +80,10 @@ class HandleInertiaRequests extends Middleware
             // Members' posts waiting for the editors (phase 4, P4-2).
             'pendingMemberPosts' => fn () => $request->user()?->role->canManageContent()
                 ? MemberPost::query()->where('status', MemberPostStatus::Submitted->value)->count()
+                : null,
+            // Reported community posts and comments waiting for the editors (2026-12-09).
+            'pendingCommunityReports' => fn () => $request->user()?->role->canManageContent()
+                ? Feed::openReportCount()
                 : null,
             // Members' opportunity suggestions waiting for the editors (phase 4, P4-1).
             'pendingSuggestions' => fn () => $request->user()?->role->canManageContent()

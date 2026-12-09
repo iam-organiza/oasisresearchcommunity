@@ -16,11 +16,13 @@ import {
     LayoutDashboard,
     FilePen,
     FileText,
+    Flag,
     Globe,
     Handshake,
     GraduationCap,
     Map,
     MessageSquare,
+    MessagesSquare,
     Package,
     PenLine,
     Scale,
@@ -56,6 +58,7 @@ import { index as questionBank } from '@/routes/admin/exam/questions';
 import { index as fees } from '@/routes/admin/fees';
 import { index as inductionPacks } from '@/routes/admin/packs';
 import { index as comments } from '@/routes/admin/comments';
+import { index as communityReports } from '@/routes/admin/community-reports';
 import { index as featuredMembers } from '@/routes/admin/featured-members';
 import { index as memberRegister } from '@/routes/admin/members';
 import { index as serviceRequests } from '@/routes/admin/service-requests';
@@ -66,6 +69,7 @@ import { index as adminOpportunities } from '@/routes/admin/opportunities';
 import { index as posts } from '@/routes/admin/posts';
 import {
     account,
+    community as communityFeed,
     cpd as myCpd,
     events as myEvents,
     profile as researchProfile,
@@ -96,6 +100,11 @@ const contentNavItems: NavItem[] = [
         title: 'Member posts',
         href: memberPosts(),
         icon: FilePen,
+    },
+    {
+        title: 'Community reports',
+        href: communityReports(),
+        icon: Flag,
     },
     {
         title: 'Opportunities',
@@ -189,6 +198,12 @@ const researchNavItems: (NavItem & { currentOnly?: boolean })[] = [
 ];
 
 const communityNavItems: (NavItem & { currentOnly?: boolean })[] = [
+    {
+        title: 'Community feed',
+        href: communityFeed(),
+        icon: MessagesSquare,
+        currentOnly: true,
+    },
     {
         title: 'Member directory',
         href: memberDirectory(),
@@ -296,6 +311,7 @@ export function AppSidebar() {
         pendingSuggestions,
         pendingMemberPosts,
         pendingServiceRequests,
+        pendingCommunityReports,
     } = usePage<{
         auth: Auth;
         pendingComments: number | null;
@@ -303,6 +319,7 @@ export function AppSidebar() {
         pendingSuggestions: number | null;
         pendingMemberPosts: number | null;
         pendingServiceRequests: number | null;
+        pendingCommunityReports: number | null;
     }>().props;
     const { isCurrentOrParentUrl } = useCurrentUrl();
     // Each role sees only its own areas, staff work first and their own account last;
@@ -338,7 +355,12 @@ export function AppSidebar() {
                             ? { ...item, badge: pendingSuggestions ?? 0 }
                             : item.title === 'Member posts'
                               ? { ...item, badge: pendingMemberPosts ?? 0 }
-                              : item,
+                              : item.title === 'Community reports'
+                                ? {
+                                      ...item,
+                                      badge: pendingCommunityReports ?? 0,
+                                  }
+                                : item,
                   )
                 : [],
         },
