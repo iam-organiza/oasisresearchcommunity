@@ -28,6 +28,34 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()->id);
+        $rules = $this->profileRules($this->user()->id);
+
+        // Replacing a confirmed address takes the password too, so an open
+        // session on someone else's computer cannot move the account.
+        if ($this->changesConfirmedEmail()) {
+            $rules['current_password'] = ['required', 'string', 'current_password'];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'current_password.required' => 'Enter your password to change your email address.',
+            'current_password.current_password' => 'That password is not right.',
+        ];
+    }
+
+    public function changesConfirmedEmail(): bool
+    {
+        $user = $this->user();
+
+        return $user->email_verified_at !== null
+            && is_string($this->input('email'))
+            && Str::lower($this->input('email')) !== Str::lower($user->email);
     }
 }
