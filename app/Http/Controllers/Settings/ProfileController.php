@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Account\AccountRemoval;
+use App\Account\EmailChange;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,6 +28,8 @@ class ProfileController extends Controller
             'status' => $request->session()->get('status'),
             // What deleting the account would do to this person's records.
             'removal' => AccountRemoval::preview($request->user()),
+            // A new address waiting to be confirmed, if any.
+            'pendingEmail' => $request->user()->pending_email,
         ]);
     }
 
@@ -35,11 +39,24 @@ class ProfileController extends Controller
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
         $user = $request->user();
-        $user->fill($request->validated());
+        $data = $request->safe()->only(['first_name', 'last_name', 'email']);
+
+        // A confirmed address stays in use until the new one is confirmed from its own inbox.
+        if ($request->changesConfirmedEmail()) {
+            $user->fill(Arr::except($data, 'email'))->save();
+            EmailChange::request($user, $data['email']);
+            Inertia::flash('toast', ['type' => 'success', 'message' => "Check {$data['email']} for a link. Until you click it, we keep using {$user->email}."]);
+
+            return to_route('profile.edit');
+        }
+
+        $user->fill($data);
         $emailChanged = $user->isDirty('email');
 
+        // Not yet confirmed (a mistyped address at sign-up, say): the new one simply replaces it.
         if ($emailChanged) {
             $user->email_verified_at = null;
+            $user->pending_email = null;
         }
 
         $user->save();

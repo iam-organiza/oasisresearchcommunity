@@ -38,6 +38,7 @@ use function Illuminate\Support\defer;
  * @property Carbon|null $updated_at
  * @property Carbon|null $newsletter_opted_out_at
  * @property Carbon|null $closed_at closed instead of deleted, to keep their register entry and payments (2026-12-08)
+ * @property string|null $pending_email a new address waiting to be confirmed from its own inbox; the old one stays in use until then
  */
 #[Fillable(['first_name', 'last_name', 'email', 'password'])]
 #[Appends(['name'])]

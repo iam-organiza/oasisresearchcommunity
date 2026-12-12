@@ -1,5 +1,6 @@
-import { Form, Head, usePage } from '@inertiajs/react';
-import { Link } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+import EmailChangeController from '@/actions/App/Http/Controllers/Settings/EmailChangeController';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
 import type { Removal } from '@/components/delete-user';
@@ -19,12 +20,19 @@ export default function Profile({
     mustVerifyEmail,
     status,
     removal,
+    pendingEmail,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
     removal: Removal;
+    pendingEmail: string | null;
 }) {
     const { auth } = usePage<PageProps>().props;
+    const [email, setEmail] = useState(auth.user.email);
+    // Replacing a confirmed address takes the password too.
+    const needsPassword =
+        auth.user.email_verified_at !== null &&
+        email.trim().toLowerCase() !== auth.user.email.toLowerCase();
 
     return (
         <>
@@ -46,6 +54,11 @@ export default function Profile({
 
                     <Form
                         {...ProfileController.update.form()}
+                        // A new start after each change, so the field shows the address in use and the password is gone.
+                        key={`${auth.user.email}|${pendingEmail ?? ''}`}
+                        onSuccess={(page) =>
+                            setEmail((page.props as PageProps).auth.user.email)
+                        }
                         options={{
                             preserveScroll: true,
                         }}
@@ -114,17 +127,62 @@ export default function Profile({
                                         type="email"
                                         className="w-full"
                                         defaultValue={auth.user.email}
+                                        onChange={(event) =>
+                                            setEmail(event.target.value)
+                                        }
                                         name="email"
                                         required
                                         autoComplete="username"
                                         placeholder="Email address"
+                                        aria-describedby={
+                                            auth.user.email_verified_at !== null
+                                                ? 'email-change-note'
+                                                : undefined
+                                        }
                                     />
 
                                     <InputError
                                         className="font-semibold text-destructive"
                                         message={errors.email}
                                     />
+
+                                    {auth.user.email_verified_at !== null &&
+                                        !pendingEmail && (
+                                            <p
+                                                id="email-change-note"
+                                                className="text-sm text-muted-foreground"
+                                            >
+                                                A new address is used only once
+                                                you confirm it from its inbox.
+                                                We tell this one too.
+                                            </p>
+                                        )}
                                 </div>
+
+                                {needsPassword && (
+                                    <div className="grid gap-2">
+                                        <Label
+                                            htmlFor="current_password"
+                                            className="font-semibold"
+                                        >
+                                            Your password, to confirm the change
+                                        </Label>
+
+                                        <Input
+                                            id="current_password"
+                                            type="password"
+                                            className="w-full sm:max-w-sm"
+                                            name="current_password"
+                                            required
+                                            autoComplete="current-password"
+                                        />
+
+                                        <InputError
+                                            className="font-semibold text-destructive"
+                                            message={errors.current_password}
+                                        />
+                                    </div>
+                                )}
 
                                 {mustVerifyEmail &&
                                     auth.user.email_verified_at === null && (
@@ -156,6 +214,13 @@ export default function Profile({
                                         </div>
                                     )}
 
+                                {pendingEmail && (
+                                    <PendingEmail
+                                        pendingEmail={pendingEmail}
+                                        currentEmail={auth.user.email}
+                                    />
+                                )}
+
                                 <div className="flex items-center gap-4 pt-2">
                                     <Button
                                         size="lg"
@@ -173,6 +238,53 @@ export default function Profile({
                 <DeleteUser removal={removal} />
             </div>
         </>
+    );
+}
+
+/**
+ * A new address waiting to be confirmed: where the link went, what stays in
+ * use meanwhile, and the two things to do about it.
+ */
+function PendingEmail({
+    pendingEmail,
+    currentEmail,
+}: {
+    pendingEmail: string;
+    currentEmail: string;
+}) {
+    return (
+        <div
+            id="email-change-note"
+            role="status"
+            className="-mt-2 rounded-control border border-border bg-muted px-4 py-3"
+        >
+            <p className="text-muted-foreground">
+                Waiting for you to confirm{' '}
+                <strong className="font-semibold wrap-break-word text-foreground">
+                    {pendingEmail}
+                </strong>
+                . We sent a link there; until you click it, we keep using{' '}
+                <span className="wrap-break-word">{currentEmail}</span>.
+            </p>
+            <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+                <Link
+                    href={EmailChangeController.resend()}
+                    as="button"
+                    preserveScroll
+                    className="font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-current"
+                >
+                    Send the link again
+                </Link>
+                <Link
+                    href={EmailChangeController.cancel()}
+                    as="button"
+                    preserveScroll
+                    className="font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-current"
+                >
+                    Stop this change
+                </Link>
+            </p>
+        </div>
     );
 }
 

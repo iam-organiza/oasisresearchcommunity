@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Account\EmailChange;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
+use App\Notifications\Auth\ConfirmNewEmail;
+use App\Notifications\Auth\EmailChangeNotice;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -24,10 +28,164 @@ class ProfileUpdateTest extends TestCase
         $response->assertOk();
     }
 
-    public function test_profile_information_can_be_updated()
+    public function test_a_confirmed_address_stays_in_use_until_the_new_one_is_confirmed()
     {
         Notification::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+
+        $response = $this
+            ->actingAs($user)
+            ->patch(route('profile.update'), [
+                'first_name' => 'Test',
+                'last_name' => 'User',
+                'email' => 'test@example.com',
+                'current_password' => 'password',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('profile.edit'));
+
+        $user->refresh();
+
+        $this->assertSame('Test User', $user->name);
+        $this->assertSame('old@example.com', $user->email);
+        $this->assertNotNull($user->email_verified_at);
+        $this->assertSame('test@example.com', $user->pending_email);
+
+        Notification::assertSentOnDemand(ConfirmNewEmail::class, fn ($n, $channels, $notifiable) => $notifiable->routes['mail'] === 'test@example.com');
+        Notification::assertSentTo($user, EmailChangeNotice::class, fn ($n) => $n->stage === EmailChangeNotice::REQUESTED && $n->newEmail === 'test@example.com');
+        Notification::assertNotSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_changing_a_confirmed_address_takes_the_password()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+
+        $this->actingAs($user)
+            ->from(route('profile.edit'))
+            ->patch(route('profile.update'), [
+                'first_name' => 'Test',
+                'last_name' => 'User',
+                'email' => 'test@example.com',
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->actingAs($user)
+            ->from(route('profile.edit'))
+            ->patch(route('profile.update'), [
+                'first_name' => 'Test',
+                'last_name' => 'User',
+                'email' => 'test@example.com',
+                'current_password' => 'wrong-password',
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertNull($user->refresh()->pending_email);
+        Notification::assertNothingSent();
+    }
+
+    public function test_the_confirm_link_swaps_the_address_in_and_tells_the_old_one()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'new@example.com');
+
+        $this->get(EmailChange::confirmUrl($user))->assertRedirect(route('login'));
+
+        $user->refresh();
+        $this->assertSame('new@example.com', $user->email);
+        $this->assertNull($user->pending_email);
+        $this->assertNotNull($user->email_verified_at);
+        Notification::assertSentOnDemand(EmailChangeNotice::class, fn ($n, $channels, $notifiable) => $n->stage === EmailChangeNotice::DONE && $notifiable->routes['mail'] === 'old@example.com');
+
+        // The same link again does nothing.
+        $this->actingAs($user)->get(EmailChange::confirmUrl($user->forceFill(['pending_email' => null])))->assertRedirect(route('profile.edit'));
+        $this->assertSame('new@example.com', $user->refresh()->email);
+    }
+
+    public function test_a_link_for_a_replaced_change_does_nothing()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'first@example.com');
+        $firstLink = EmailChange::confirmUrl($user);
+        EmailChange::request($user, 'second@example.com');
+
+        $this->get($firstLink)->assertRedirect(route('login'));
+
+        $user->refresh();
+        $this->assertSame('old@example.com', $user->email);
+        $this->assertSame('second@example.com', $user->pending_email);
+    }
+
+    public function test_an_address_taken_meanwhile_is_not_swapped_in()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'new@example.com');
+        $link = EmailChange::confirmUrl($user);
+        User::factory()->create(['email' => 'new@example.com']);
+
+        $this->get($link);
+
+        $user->refresh();
+        $this->assertSame('old@example.com', $user->email);
+        $this->assertNull($user->pending_email);
+    }
+
+    public function test_an_unsigned_or_tampered_confirm_link_is_refused()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'new@example.com');
+
+        $this->get(route('email-change.confirm', ['user' => $user->id, 'hash' => sha1('new@example.com')]))->assertForbidden();
+        $this->get(EmailChange::confirmUrl($user).'x')->assertForbidden();
+
+        $this->assertSame('old@example.com', $user->refresh()->email);
+    }
+
+    public function test_the_old_address_can_stop_the_change_with_a_button()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'new@example.com');
+        $stop = EmailChange::cancelUrl($user);
+
+        // Opening the link (as a mail scanner would) changes nothing.
+        $this->get($stop)->assertOk()->assertSee('Stop this change')->assertSee('new@example.com');
+        $this->assertSame('new@example.com', $user->refresh()->pending_email);
+
+        $this->post($this->get($stop)->viewData('stopUrl'))->assertRedirect();
+
+        $this->assertNull($user->refresh()->pending_email);
+        $this->get($stop)->assertOk()->assertSee('Change stopped');
+        $this->get($stop)->assertOk()->assertSee('Nothing to stop');
+    }
+
+    public function test_a_waiting_change_can_be_stopped_or_its_link_resent_from_settings()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'new@example.com');
+
+        $this->actingAs($user)->get(route('profile.edit'))
+            ->assertInertia(fn (Assert $page) => $page->where('pendingEmail', 'new@example.com'));
+
+        $this->actingAs($user)->post(route('email-change.resend'))->assertRedirect(route('profile.edit'));
+        Notification::assertSentOnDemandTimes(ConfirmNewEmail::class, 2);
+
+        $this->actingAs($user)->delete(route('email-change.cancel'))->assertRedirect(route('profile.edit'));
+        $this->assertNull($user->refresh()->pending_email);
+        $this->assertSame('old@example.com', $user->email);
+    }
+
+    public function test_an_unconfirmed_address_is_simply_replaced()
+    {
+        Notification::fake();
+        $user = User::factory()->unverified()->create(['email' => 'typo@example.con']);
 
         $response = $this
             ->actingAs($user)
@@ -44,14 +202,15 @@ class ProfileUpdateTest extends TestCase
 
         $user->refresh();
 
-        $this->assertSame('Test User', $user->name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
+        $this->assertNull($user->pending_email);
         Notification::assertSentTo($user, VerifyEmail::class);
     }
 
     public function test_email_is_stored_in_lowercase_so_the_user_can_still_log_in()
     {
+        Notification::fake();
         $user = User::factory()->create();
 
         $this
@@ -60,9 +219,12 @@ class ProfileUpdateTest extends TestCase
                 'first_name' => 'Test',
                 'last_name' => 'User',
                 'email' => 'Test@Example.com',
+                'current_password' => 'password',
             ])
             ->assertSessionHasNoErrors();
 
+        $this->assertSame('test@example.com', $user->refresh()->pending_email);
+        $this->get(EmailChange::confirmUrl($user));
         $this->assertSame('test@example.com', $user->refresh()->email);
 
         $this->post(route('logout'));
