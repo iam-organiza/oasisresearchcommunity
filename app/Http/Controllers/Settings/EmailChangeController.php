@@ -46,21 +46,23 @@ class EmailChangeController extends Controller
      */
     public function show(User $user, string $hash): View
     {
+        $stopped = session('stopped');
+
         return view('site.email-change-stop', [
             'user' => $user,
-            'stopped' => session('stopped'),
-            'waiting' => $user->pending_email !== null,
+            'state' => is_string($stopped) ? 'stopped' : EmailChange::stopState($user, $hash),
+            'stoppedEmail' => $stopped,
             'stopUrl' => URL::temporarySignedRoute('email-change.stop.store', now()->addHour(), ['user' => $user->getKey(), 'hash' => $hash]),
         ]);
     }
 
     public function stop(User $user, string $hash): RedirectResponse
     {
-        $stopped = EmailChange::cancel($user, $hash);
+        $pending = $user->pending_email;
+        $redirect = redirect()->to(URL::temporarySignedRoute('email-change.stop', now()->addHour(), ['user' => $user->getKey(), 'hash' => $hash]));
 
-        return redirect()
-            ->to(URL::temporarySignedRoute('email-change.stop', now()->addHour(), ['user' => $user->getKey(), 'hash' => $hash]))
-            ->with('stopped', $stopped ? 'yes' : 'nothing');
+        // Only a change this link was about is stopped; otherwise the page shows what it finds.
+        return EmailChange::cancel($user, $hash) ? $redirect->with('stopped', $pending) : $redirect;
     }
 
     /**

@@ -100,6 +100,22 @@ class EmailChange
         return true;
     }
 
+    /**
+     * What the old address's stop link finds: its change still waiting, its
+     * change already confirmed (the account now uses that address), or gone
+     * (stopped, or replaced by a later change).
+     *
+     * @return 'waiting'|'confirmed'|'gone'
+     */
+    public static function stopState(User $user, string $hash): string
+    {
+        if ($user->pending_email !== null && hash_equals(self::hash($user->pending_email), $hash)) {
+            return 'waiting';
+        }
+
+        return hash_equals(self::hash($user->email), $hash) ? 'confirmed' : 'gone';
+    }
+
     public static function confirmUrl(User $user): string
     {
         return URL::temporarySignedRoute(

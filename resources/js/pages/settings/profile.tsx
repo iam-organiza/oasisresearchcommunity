@@ -5,7 +5,7 @@ import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileCo
 import DeleteUser from '@/components/delete-user';
 import type { Removal } from '@/components/delete-user';
 import InputError from '@/components/input-error';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/profile';
@@ -21,11 +21,13 @@ export default function Profile({
     status,
     removal,
     pendingEmail,
+    emailLinkMinutes,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
     removal: Removal;
     pendingEmail: string | null;
+    emailLinkMinutes: number;
 }) {
     const { auth } = usePage<PageProps>().props;
     const [email, setEmail] = useState(auth.user.email);
@@ -152,15 +154,35 @@ export default function Profile({
                                                 id="email-change-note"
                                                 className="text-sm text-muted-foreground"
                                             >
-                                                A new address is used only once
-                                                you confirm it from its inbox.
-                                                We tell this one too.
+                                                A new address takes over only
+                                                after you click the link we send
+                                                to it. We also email your
+                                                current address.
                                             </p>
                                         )}
+
+                                    {pendingEmail && (
+                                        <PendingEmail
+                                            pendingEmail={pendingEmail}
+                                            currentEmail={auth.user.email}
+                                            linkMinutes={emailLinkMinutes}
+                                        />
+                                    )}
                                 </div>
 
                                 {needsPassword && (
                                     <div className="grid gap-2">
+                                        {pendingEmail && (
+                                            <p className="mb-2 text-sm font-semibold text-foreground">
+                                                This replaces the change waiting
+                                                for{' '}
+                                                <span className="wrap-break-word">
+                                                    {pendingEmail}
+                                                </span>
+                                                .
+                                            </p>
+                                        )}
+
                                         <Label
                                             htmlFor="current_password"
                                             className="font-semibold"
@@ -214,20 +236,15 @@ export default function Profile({
                                         </div>
                                     )}
 
-                                {pendingEmail && (
-                                    <PendingEmail
-                                        pendingEmail={pendingEmail}
-                                        currentEmail={auth.user.email}
-                                    />
-                                )}
-
                                 <div className="flex items-center gap-4 pt-2">
                                     <Button
                                         size="lg"
                                         disabled={processing}
                                         data-test="update-profile-button"
                                     >
-                                        Save
+                                        {needsPassword
+                                            ? 'Save and send the link'
+                                            : 'Save'}
                                     </Button>
                                 </div>
                             </>
@@ -242,36 +259,49 @@ export default function Profile({
 }
 
 /**
- * A new address waiting to be confirmed: where the link went, what stays in
- * use meanwhile, and the two things to do about it.
+ * A new address waiting to be confirmed: the address in use beside the one
+ * waiting (dashed, as it is not in use yet), how long the link works, and the
+ * two things to do about it. Same pairing as the old address's stop page.
  */
 function PendingEmail({
     pendingEmail,
     currentEmail,
+    linkMinutes,
 }: {
     pendingEmail: string;
     currentEmail: string;
+    linkMinutes: number;
 }) {
+    const action = buttonVariants({ variant: 'outline', size: 'lg' });
+
     return (
-        <div
-            id="email-change-note"
-            role="status"
-            className="-mt-2 rounded-control border border-border bg-muted px-4 py-3"
-        >
-            <p className="text-muted-foreground">
-                Waiting for you to confirm{' '}
-                <strong className="font-semibold wrap-break-word text-foreground">
-                    {pendingEmail}
-                </strong>
-                . We sent a link there; until you click it, we keep using{' '}
-                <span className="wrap-break-word">{currentEmail}</span>.
+        <div id="email-change-note" role="status" className="mt-2">
+            <dl className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-control bg-muted px-4 py-3">
+                    <dt className="text-sm text-muted-foreground">In use</dt>
+                    <dd className="mt-1 font-semibold wrap-break-word text-foreground">
+                        {currentEmail}
+                    </dd>
+                </div>
+                <div className="rounded-control border border-dashed border-foreground/40 px-4 py-3">
+                    <dt className="text-sm text-muted-foreground">
+                        Waiting for you to confirm
+                    </dt>
+                    <dd className="mt-1 font-semibold wrap-break-word text-foreground">
+                        {pendingEmail}
+                    </dd>
+                </div>
+            </dl>
+            <p className="mt-3 text-sm text-muted-foreground">
+                Click the link we sent to the new address. It works for{' '}
+                {linkMinutes} minutes; if it has run out, send it again.
             </p>
-            <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+            <div className="mt-3 flex flex-wrap gap-3">
                 <Link
                     href={EmailChangeController.resend()}
                     as="button"
                     preserveScroll
-                    className="font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-current"
+                    className={action}
                 >
                     Send the link again
                 </Link>
@@ -279,11 +309,11 @@ function PendingEmail({
                     href={EmailChangeController.cancel()}
                     as="button"
                     preserveScroll
-                    className="font-semibold text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-current"
+                    className={action}
                 >
                     Stop this change
                 </Link>
-            </p>
+            </div>
         </div>
     );
 }
