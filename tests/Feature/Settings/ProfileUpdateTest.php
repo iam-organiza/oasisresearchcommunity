@@ -161,8 +161,34 @@ class ProfileUpdateTest extends TestCase
         $this->post($this->get($stop)->viewData('stopUrl'))->assertRedirect();
 
         $this->assertNull($user->refresh()->pending_email);
-        $this->get($stop)->assertOk()->assertSee('Change stopped');
+        $this->get($stop)->assertOk()->assertSee('Change stopped')->assertSee('old@example.com');
         $this->get($stop)->assertOk()->assertSee('Nothing to stop');
+    }
+
+    public function test_a_stop_link_for_a_replaced_change_stops_nothing()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'first@example.com');
+        $stop = EmailChange::cancelUrl($user);
+        EmailChange::request($user, 'second@example.com');
+
+        // The older link must not offer to stop the newer change.
+        $this->get($stop)->assertOk()->assertSee('Nothing to stop')->assertDontSee('second@example.com')->assertDontSee('Stop this change?');
+        $this->post($this->get($stop)->viewData('stopUrl'))->assertRedirect();
+
+        $this->assertSame('second@example.com', $user->refresh()->pending_email);
+    }
+
+    public function test_a_stop_link_for_a_confirmed_change_says_so()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'old@example.com']);
+        EmailChange::request($user, 'new@example.com');
+        $stop = EmailChange::cancelUrl($user);
+        $this->get(EmailChange::confirmUrl($user));
+
+        $this->get($stop)->assertOk()->assertSee('This change was already confirmed')->assertSee('new@example.com');
     }
 
     public function test_a_waiting_change_can_be_stopped_or_its_link_resent_from_settings()
@@ -172,7 +198,7 @@ class ProfileUpdateTest extends TestCase
         EmailChange::request($user, 'new@example.com');
 
         $this->actingAs($user)->get(route('profile.edit'))
-            ->assertInertia(fn (Assert $page) => $page->where('pendingEmail', 'new@example.com'));
+            ->assertInertia(fn (Assert $page) => $page->where('pendingEmail', 'new@example.com')->where('emailLinkMinutes', 60));
 
         $this->actingAs($user)->post(route('email-change.resend'))->assertRedirect(route('profile.edit'));
         Notification::assertSentOnDemandTimes(ConfirmNewEmail::class, 2);

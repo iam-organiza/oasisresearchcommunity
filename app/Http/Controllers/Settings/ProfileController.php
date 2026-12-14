@@ -30,6 +30,8 @@ class ProfileController extends Controller
             'removal' => AccountRemoval::preview($request->user()),
             // A new address waiting to be confirmed, if any.
             'pendingEmail' => $request->user()->pending_email,
+            // How long the link to a new address works.
+            'emailLinkMinutes' => (int) config('auth.verification.expire', 60),
         ]);
     }
 
