@@ -20,10 +20,12 @@ use Throwable;
  * a successful transaction with our reference, in our currency, for at
  * least the total we asked for, and each reference is recorded only once.
  *
- * OASIS Journals uses the same Paystack account, so references start with
- * ORC- and carry the site in their metadata. The account's single webhook
- * address is left alone: a payment is checked when the member comes back,
- * and again by `payments:check-pending` for anyone who closes the page.
+ * References start with ORC- and carry the site in their metadata, from
+ * when the Paystack business was shared with OASIS Journals. No webhook is
+ * used: a payment is checked when the member comes back, and again by
+ * `payments:check-pending` for anyone who closes the page. Switching
+ * Paystack business leaves any payment still pending unfindable, so switch
+ * when none is.
  */
 final class OnlineCheckout
 {
