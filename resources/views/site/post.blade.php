@@ -48,6 +48,9 @@
                 By <span class="font-semibold text-brand-navy">{{ $post->author_name }}</span>@if ($grade = $post->writerGrade())<span class="sr-only"> (</span><span class="ml-1.5 inline-block rounded-full bg-brand-navy px-2 py-0.5 align-middle text-xs font-semibold text-white">{{ $grade }}</span><span class="sr-only">)</span>@endif,
                 <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j F Y') }}</time>, {{ $post->readingMinutes() }} min read
             </p>
+            @if ($post->isLive())
+                @include('site.partials.share-post', ['compact' => true, 'class' => 'mt-5'])
+            @endif
         </div>
     </section>
 
@@ -61,14 +64,70 @@
                 {{-- Written by staff in the post editor, so it is shown as formatted HTML. --}}
                 <div class="article-body">{{-- Cleaned again on the way out, so articles saved before cleaning existed are safe too. --}}{!! \App\Support\ArticleHtml::forReading($post->content) !!}</div>
 
-                @if ($post->tags->isNotEmpty())
-                    <ul class="mt-12 flex flex-wrap items-center gap-2 border-t border-brand-line pt-6" aria-label="Tags">
-                        @foreach ($post->tags as $tag)
-                            <li><a href="{{ route('posts.index', ['tag' => $tag->slug]) }}" class="inline-flex min-h-9 items-center rounded-control bg-brand-paper px-3 text-caption01 font-semibold transition-colors hover:bg-brand-navy hover:text-white">{{ $tag->name }}</a></li>
-                        @endforeach
-                    </ul>
+                @if ($post->isLive() || $post->tags->isNotEmpty())
+                    <footer class="mt-12 space-y-8 border-t border-brand-line pt-8">
+                        @if ($post->isLive())
+                            <div>
+                                <p class="mb-3 font-semibold">Share this post</p>
+                                @include('site.partials.share-post')
+                            </div>
+                        @endif
+
+                        @if ($post->tags->isNotEmpty())
+                            <ul class="flex flex-wrap items-center gap-2" aria-label="Tags">
+                                @foreach ($post->tags as $tag)
+                                    <li><a href="{{ route('posts.index', ['tag' => $tag->slug]) }}" class="inline-flex min-h-9 items-center rounded-control bg-brand-paper px-3 text-caption01 font-semibold transition-colors hover:bg-brand-navy hover:text-white">{{ $tag->name }}</a></li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </footer>
                 @endif
             </article>
+
+            @if ($post->isLive())
+                <script>
+                    // Share rows: Copy link, and the phone's own share sheet where there is one.
+                    (() => {
+                        const canShare = typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
+
+                        document.querySelectorAll('[data-share]').forEach((row) => {
+                            const url = row.dataset.shareUrl;
+                            const status = row.querySelector('[data-copy-status]');
+                            const native = row.querySelector('[data-native-share]');
+                            let timer;
+
+                            const say = (text) => {
+                                status.textContent = text;
+                                clearTimeout(timer);
+                                timer = setTimeout(() => { status.textContent = ''; }, 4000);
+                            };
+
+                            row.querySelector('[data-copy-link]').addEventListener('click', async () => {
+                                try {
+                                    await navigator.clipboard.writeText(url);
+                                    say('Link copied');
+                                } catch {
+                                    // Older browsers, or a page that may not use the clipboard: the old way, then the link itself.
+                                    const field = Object.assign(document.createElement('textarea'), { value: url, readOnly: true });
+                                    field.style.cssText = 'position:fixed;opacity:0';
+                                    document.body.append(field);
+                                    field.select();
+                                    const copied = document.execCommand('copy');
+                                    field.remove();
+                                    say(copied ? 'Link copied' : `Copy this link: ${url}`);
+                                }
+                            });
+
+                            if (canShare && native) {
+                                native.hidden = false;
+                                native.addEventListener('click', () => {
+                                    navigator.share({ title: row.dataset.shareTitle, url }).catch(() => {});
+                                });
+                            }
+                        });
+                    })();
+                </script>
+            @endif
 
             <section id="comments" class="mt-20">
                 @include('site.partials.section-divider', ['label' => $commentCount.' '.Str::plural('Comment', $commentCount), 'tag' => 'h2', 'tight' => true])
@@ -103,7 +162,8 @@
                         <h3 id="comment-form-heading" class="font-display text-heading02 font-black">{{ $replyTo ? 'Reply to '.$replyTo->author_name : 'Leave a comment' }}</h3>
 
                         {{-- What the reply answers, with the way back to a plain comment. --}}
-                        <div data-reply-context @class(['grid justify-items-start gap-1 sm:flex sm:items-start sm:justify-between sm:gap-6', 'hidden' => ! $replyTo])>
+                        {{-- The hidden attribute, not a class: sm:flex outranked the hidden class, so Cancel reply showed on a plain comment. --}}
+                        <div data-reply-context class="grid justify-items-start gap-1 sm:flex sm:items-start sm:justify-between sm:gap-6" @unless ($replyTo) hidden @endunless>
                             <blockquote data-reply-quote class="max-w-prose min-w-0 flex-1 border-l-2 border-brand-crimson pl-4 text-brand-navy/75">{{ $replyTo ? Str::limit($replyTo->content, 140) : '' }}</blockquote>
                             <a href="{{ route('posts.show', $post->slug) }}#comment-form" data-cancel-reply class="inline-flex min-h-11 items-center font-semibold underline decoration-brand-line underline-offset-4 hover:text-brand-crimson-strong">Cancel reply</a>
                         </div>
@@ -168,7 +228,7 @@
                                 form.classList.replace('mt-12', 'mt-0');
                                 heading.textContent = `Reply to ${link.dataset.replyName}`;
                                 quote.textContent = link.dataset.replyExcerpt;
-                                context.classList.remove('hidden');
+                                context.hidden = false;
                                 parent.value = link.dataset.replyTo;
                                 submit.textContent = form.dataset.labelReply;
                                 label.textContent = 'Your reply';
@@ -184,7 +244,7 @@
                                 home.after(form);
                                 form.classList.replace('mt-0', 'mt-12');
                                 heading.textContent = 'Leave a comment';
-                                context.classList.add('hidden');
+                                context.hidden = true;
                                 parent.value = '';
                                 submit.textContent = form.dataset.labelComment;
                                 label.textContent = 'Comment';
