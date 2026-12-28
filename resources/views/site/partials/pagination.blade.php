@@ -1,4 +1,4 @@
-{{-- Page numbers for a list of posts: Previous, the numbered pages (the current one in navy) and Next. --}}
+{{-- Page numbers for a list (posts, opportunities): Previous, the numbered pages (the current one in navy) and Next. --}}
 @if ($paginator->hasPages())
     <nav aria-label="Pages" class="flex flex-wrap items-center gap-2">
         @if ($paginator->onFirstPage())
