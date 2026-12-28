@@ -120,6 +120,12 @@
                             <a href="{{ route('opportunities.calendar', $opportunity->slug) }}" class="btn btn-quiet min-h-12 max-sm:flex-1">Add the deadline to your calendar</a>
                         </div>
                     @endunless
+                    @unless ($closed)
+                        <div class="mt-2">
+                            <p class="mb-3 font-semibold">Share this {{ strtolower($opportunity->kind->label()) }}</p>
+                            @include('site.partials.share-links', ['url' => route('opportunities.show', $opportunity->slug), 'title' => $opportunity->title])
+                        </div>
+                    @endunless
                     <p class="text-caption01 text-brand-navy/70">Shared by {{ config('app.name') }}. Questions about the opportunity itself go to {{ $opportunity->organisation }}.</p>
                 </aside>
             </div>

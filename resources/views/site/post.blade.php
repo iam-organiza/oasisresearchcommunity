@@ -49,7 +49,7 @@
                 <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j F Y') }}</time>, {{ $post->readingMinutes() }} min read
             </p>
             @if ($post->isLive())
-                @include('site.partials.share-post', ['compact' => true, 'class' => 'mt-5'])
+                @include('site.partials.share-links', ['url' => route('posts.show', $post->slug), 'title' => $post->title, 'compact' => true, 'class' => 'mt-5'])
             @endif
         </div>
     </section>
@@ -69,7 +69,7 @@
                         @if ($post->isLive())
                             <div>
                                 <p class="mb-3 font-semibold">Share this post</p>
-                                @include('site.partials.share-post')
+                                @include('site.partials.share-links', ['url' => route('posts.show', $post->slug), 'title' => $post->title])
                             </div>
                         @endif
 
@@ -83,51 +83,6 @@
                     </footer>
                 @endif
             </article>
-
-            @if ($post->isLive())
-                <script>
-                    // Share rows: Copy link, and the phone's own share sheet where there is one.
-                    (() => {
-                        const canShare = typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
-
-                        document.querySelectorAll('[data-share]').forEach((row) => {
-                            const url = row.dataset.shareUrl;
-                            const status = row.querySelector('[data-copy-status]');
-                            const native = row.querySelector('[data-native-share]');
-                            let timer;
-
-                            const say = (text) => {
-                                status.textContent = text;
-                                clearTimeout(timer);
-                                timer = setTimeout(() => { status.textContent = ''; }, 4000);
-                            };
-
-                            row.querySelector('[data-copy-link]').addEventListener('click', async () => {
-                                try {
-                                    await navigator.clipboard.writeText(url);
-                                    say('Link copied');
-                                } catch {
-                                    // Older browsers, or a page that may not use the clipboard: the old way, then the link itself.
-                                    const field = Object.assign(document.createElement('textarea'), { value: url, readOnly: true });
-                                    field.style.cssText = 'position:fixed;opacity:0';
-                                    document.body.append(field);
-                                    field.select();
-                                    const copied = document.execCommand('copy');
-                                    field.remove();
-                                    say(copied ? 'Link copied' : `Copy this link: ${url}`);
-                                }
-                            });
-
-                            if (canShare && native) {
-                                native.hidden = false;
-                                native.addEventListener('click', () => {
-                                    navigator.share({ title: row.dataset.shareTitle, url }).catch(() => {});
-                                });
-                            }
-                        });
-                    })();
-                </script>
-            @endif
 
             <section id="comments" class="mt-20">
                 @include('site.partials.section-divider', ['label' => $commentCount.' '.Str::plural('Comment', $commentCount), 'tag' => 'h2', 'tight' => true])

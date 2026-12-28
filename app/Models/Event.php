@@ -184,6 +184,59 @@ class Event extends Model
         };
     }
 
+    /**
+     * Schema.org Event data for the event page, so search engines can list it
+     * with its date, place and price. The online link stays private: an
+     * online event's location is this page, never the meeting address.
+     *
+     * @return array<string, mixed>
+     */
+    public function structuredData(?int $placesLeft = null): array
+    {
+        $page = route('events.show', $this->slug);
+        $place = $this->format->hasVenue() ? array_filter([
+            '@type' => 'Place',
+            'name' => $this->venue ?: ($this->state ? 'The '.$this->state->name.' chapter' : null),
+            'address' => array_filter([
+                '@type' => 'PostalAddress',
+                'addressRegion' => $this->state?->name,
+                'addressCountry' => 'NG',
+            ]),
+        ]) : null;
+        $online = $this->hasOnlinePart() ? ['@type' => 'VirtualLocation', 'url' => $page] : null;
+        $offer = fn (int $price, string $name): array => [
+            '@type' => 'Offer',
+            'name' => $name,
+            'price' => $price,
+            'priceCurrency' => 'NGN',
+            'url' => $page,
+            'availability' => 'https://schema.org/'.($placesLeft === 0 ? 'SoldOut' : 'InStock'),
+            'validFrom' => $this->created_at->toIso8601String(),
+        ];
+
+        return array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'Event',
+            'name' => $this->title,
+            'description' => $this->summary,
+            'startDate' => $this->starts_at->toIso8601String(),
+            'endDate' => $this->ends_at->toIso8601String(),
+            'eventStatus' => 'https://schema.org/'.($this->isCancelled() ? 'EventCancelled' : 'EventScheduled'),
+            'eventAttendanceMode' => 'https://schema.org/'.match ($this->format) {
+                EventFormat::Online => 'OnlineEventAttendanceMode',
+                EventFormat::Hybrid => 'MixedEventAttendanceMode',
+                default => 'OfflineEventAttendanceMode',
+            },
+            'location' => array_values(array_filter([$place, $online])) ?: null,
+            'image' => asset('images/oasis-logo.png'),
+            'organizer' => ['@type' => 'Organization', 'name' => config('app.name'), 'url' => route('home')],
+            'offers' => $this->access === EventAccess::MembersOnly
+                ? [$offer($this->member_price, 'OASIS members')]
+                : [$offer($this->member_price, 'OASIS members'), $offer((int) $this->public_price, 'Everyone else')],
+            'url' => $page,
+        ], fn (mixed $value): bool => $value !== null);
+    }
+
     public function cpdLabel(): ?string
     {
         $hours = (float) $this->cpd_hours;
