@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\BlockSearchIndexing;
 use App\Http\Middleware\EnsureCurrentMember;
 use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\HandleAppearance;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            BlockSearchIndexing::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

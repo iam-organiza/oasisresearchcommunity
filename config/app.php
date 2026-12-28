@@ -68,6 +68,14 @@ return [
     'timezone' => env('APP_TIMEZONE', 'Africa/Lagos'),
 
     /*
+    | Whether search engines may index this site. Off on the development
+    | site, which runs with APP_ENV=production like the live one: every
+    | page then says noindex and robots.txt names no sitemap.
+    */
+
+    'search_indexing' => (bool) env('SEARCH_INDEXING', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

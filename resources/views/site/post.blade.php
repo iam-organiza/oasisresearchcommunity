@@ -12,18 +12,7 @@
 
 @push('head')
     <script type="application/ld+json">
-        {!! json_encode([
-            '@context' => 'https://schema.org',
-            '@type' => 'Article',
-            'headline' => $post->title,
-            'description' => $post->summary,
-            'datePublished' => $post->displayDate()?->toIso8601String(),
-            'dateModified' => $post->updated_at?->toIso8601String(),
-            'author' => ['@type' => 'Person', 'name' => $post->author_name],
-            'publisher' => ['@type' => 'Organization', 'name' => config('app.name')],
-            'image' => $post->featured_image_url ? url($post->featured_image_url) : null,
-            'mainEntityOfPage' => route('posts.show', $post->slug),
-        ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}
+        {!! json_encode($post->structuredData(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}
     </script>
 @endpush
 

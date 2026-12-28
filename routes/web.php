@@ -50,12 +50,15 @@ use App\Http\Controllers\Site\HomeController;
 use App\Http\Controllers\Site\KnowledgeBaseController;
 use App\Http\Controllers\Site\LegalPageController;
 use App\Http\Controllers\Site\OpportunityController as SiteOpportunityController;
+use App\Http\Controllers\Site\SitemapController;
 use App\Http\Controllers\Site\VerifyMemberController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', HomeController::class)->name('home');
+Route::get('sitemap.xml', [SitemapController::class, 'sitemap'])->name('sitemap');
+Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
 
 Route::get('knowledge-base', [KnowledgeBaseController::class, 'hub'])->name('knowledge-base');
 Route::get('events', [SiteEventController::class, 'index'])->name('events.index');
