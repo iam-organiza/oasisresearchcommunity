@@ -189,6 +189,21 @@ class Post extends Model
     }
 
     /**
+     * Minutes to read, as set on the post, or worked out from its length
+     * when it was left empty (most imported posts).
+     */
+    public function readingMinutes(): int
+    {
+        return $this->reading_time ?: self::minutesToRead($this->content);
+    }
+
+    /** About 200 words a minute, never less than one minute. */
+    public static function minutesToRead(?string $html): int
+    {
+        return max(1, (int) ceil(str_word_count(strip_tags((string) $html)) / 200));
+    }
+
+    /**
      * Schema.org Article data for the post page. Built here rather than in
      * the Blade view: Blade reads "@context" in a template as its own
      * directive and replaced it with PHP, so search engines got no context.

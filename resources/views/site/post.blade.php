@@ -46,7 +46,7 @@
             <h1 @class(['font-display text-heading01 font-black text-balance', 'mt-3' => $post->category, 'mt-10' => ! $post->category])>{{ $post->title }}</h1>
             <p class="mt-6 text-body01 text-brand-navy/75">
                 By <span class="font-semibold text-brand-navy">{{ $post->author_name }}</span>@if ($grade = $post->writerGrade())<span class="sr-only"> (</span><span class="ml-1.5 inline-block rounded-full bg-brand-navy px-2 py-0.5 align-middle text-xs font-semibold text-white">{{ $grade }}</span><span class="sr-only">)</span>@endif,
-                <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j F Y') }}</time>@if ($post->reading_time), {{ $post->reading_time }} min read @endif
+                <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j F Y') }}</time>, {{ $post->readingMinutes() }} min read
             </p>
         </div>
     </section>
@@ -59,7 +59,7 @@
         <div @class(['mx-auto max-w-3xl', 'mt-14 lg:mt-20' => $post->featured_image_url, 'pt-14' => ! $post->featured_image_url])>
             <article>
                 {{-- Written by staff in the post editor, so it is shown as formatted HTML. --}}
-                <div class="article-body">{{-- Cleaned again on the way out, so articles saved before cleaning existed are safe too. --}}{!! \App\Support\ArticleHtml::clean($post->content) !!}</div>
+                <div class="article-body">{{-- Cleaned again on the way out, so articles saved before cleaning existed are safe too. --}}{!! \App\Support\ArticleHtml::forReading($post->content) !!}</div>
 
                 @if ($post->tags->isNotEmpty())
                     <ul class="mt-12 flex flex-wrap items-center gap-2 border-t border-brand-line pt-6" aria-label="Tags">

@@ -49,7 +49,7 @@
                     </h2>
                     <p class="mt-4 max-w-2xl text-body01 text-brand-navy/75">{{ $lead->summary }}</p>
                     <p class="mt-4 text-caption01 text-brand-navy/60">
-                        <time datetime="{{ $lead->displayDate()?->toDateString() }}">{{ $lead->displayDate()?->format('j M Y') }}</time>@if ($lead->reading_time), {{ $lead->reading_time }} min read @endif
+                        <time datetime="{{ $lead->displayDate()?->toDateString() }}">{{ $lead->displayDate()?->format('j M Y') }}</time>, {{ $lead->readingMinutes() }} min read
                     </p>
                 </article>
 
