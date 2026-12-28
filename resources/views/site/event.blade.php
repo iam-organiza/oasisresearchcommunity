@@ -9,6 +9,15 @@
     @endpush
 @endif
 
+@unless ($event->isOver())
+    @push('head')
+        {{-- Built in the model: Blade reads "@context" in a template as its own directive. --}}
+        <script type="application/ld+json">
+            {!! json_encode($event->structuredData($booking['places_left']), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}
+        </script>
+    @endpush
+@endunless
+
 @php
     $cancelled = $event->isCancelled();
     $over = $event->isOver();
@@ -210,6 +219,13 @@
                         @if ($directions)
                             <a href="{{ $directions }}" target="_blank" rel="noopener noreferrer" class="btn btn-quiet min-h-12 max-sm:flex-1">Directions<span class="sr-only"> (opens Google Maps in a new tab)</span></a>
                         @endif
+                    </div>
+                @endif
+
+                @if ($live)
+                    <div>
+                        <p class="mb-3 font-semibold">Share this event</p>
+                        @include('site.partials.share-links', ['url' => route('events.show', $event->slug), 'title' => $event->title])
                     </div>
                 @endif
 
