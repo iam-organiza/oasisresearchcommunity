@@ -1,6 +1,12 @@
 @extends('layouts.site')
 
-@section('title', 'Opportunities')
+@php
+    $page = $opportunities->currentPage();
+@endphp
+
+@section('title', ($kind ? $kind->plural() : 'Opportunities').($page > 1 ? ', page '.$page : ''))
+{{-- Each page and kind is its own address, so search engines do not take page 2 for a copy of page 1. --}}
+@section('canonical', route('opportunities.index', array_filter(['kind' => $kind?->value, 'page' => $page > 1 ? $page : null])))
 @section('description', 'Scholarships, grants, jobs and consultancies for researchers, gathered by OASIS Research Community.')
 
 @php
@@ -113,6 +119,13 @@
                     </li>
                 @endforeach
             </ul>
+
+            @if ($opportunities->hasPages())
+                <div class="mt-10 grid gap-4 sm:flex sm:items-center sm:justify-between">
+                    <p class="text-caption01 font-semibold text-brand-navy/70">{{ $opportunities->firstItem() }} to {{ $opportunities->lastItem() }} of {{ $opportunities->total() }}, soonest deadline first</p>
+                    {{ $opportunities->links('site.partials.pagination') }}
+                </div>
+            @endif
         @endif
     </div>
 @endsection

@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Membership\EventRegistrations;
 use App\Models\Opportunity;
 use App\Support\CalendarFile;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Inertia\Inertia;
@@ -19,13 +21,28 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  */
 class OpportunityController extends Controller
 {
-    public function index(Request $request): View
+    /** Opportunities on each page of the board, soonest deadline first. */
+    public const PER_PAGE = 24;
+
+    public function index(Request $request): View|RedirectResponse
     {
         $kind = OpportunityKind::tryFrom((string) $request->query('kind', ''));
-        $open = Opportunity::query()->open()->orderBy('closes_on')->orderBy('title')->get();
+        $open = Opportunity::query()->open()->get(['id', 'kind']);
+        $opportunities = Opportunity::query()->open()
+            ->when($kind, fn (Builder $query) => $query->where('kind', $kind->value))
+            ->orderBy('closes_on')->orderBy('title')->orderBy('id')
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
+
+        // A page that emptied as opportunities closed: go to the last one there is, or the first without "?page=1".
+        if ($opportunities->isEmpty() && $opportunities->currentPage() > 1) {
+            return redirect()->to($opportunities->lastPage() > 1
+                ? $opportunities->url($opportunities->lastPage())
+                : route('opportunities.index', array_filter(['kind' => $kind?->value])));
+        }
 
         return view('site.opportunities', [
-            'opportunities' => $kind ? $open->where('kind', $kind)->values() : $open,
+            'opportunities' => $opportunities,
             'kind' => $kind,
             // Kinds with something open, and how many, for the filter chips.
             'kinds' => collect(OpportunityKind::cases())
