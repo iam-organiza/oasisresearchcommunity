@@ -188,6 +188,34 @@ class Post extends Model
         return $this->published_at ?? $this->created_at;
     }
 
+    /**
+     * Schema.org Article data for the post page. Built here rather than in
+     * the Blade view: Blade reads "@context" in a template as its own
+     * directive and replaced it with PHP, so search engines got no context.
+     *
+     * @return array<string, mixed>
+     */
+    public function structuredData(): array
+    {
+        return array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'Article',
+            'headline' => $this->title,
+            'description' => $this->meta_description ?: $this->summary,
+            'datePublished' => $this->displayDate()?->toIso8601String(),
+            'dateModified' => $this->updated_at?->toIso8601String(),
+            'author' => ['@type' => 'Person', 'name' => $this->author_name],
+            'publisher' => [
+                '@type' => 'Organization',
+                'name' => config('app.name'),
+                'url' => route('home'),
+                'logo' => ['@type' => 'ImageObject', 'url' => asset('images/oasis-logo.png')],
+            ],
+            'image' => $this->featured_image_url ? url($this->featured_image_url) : null,
+            'mainEntityOfPage' => route('posts.show', $this->slug),
+        ], fn (mixed $value): bool => $value !== null);
+    }
+
     public function getFeaturedImageUrlAttribute(): ?string
     {
         return self::mediaUrl($this->featured_image);
