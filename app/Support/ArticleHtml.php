@@ -27,6 +27,32 @@ final class ArticleHtml
         return self::sanitizer()->sanitize((string) $html);
     }
 
+    /**
+     * Cleaned article HTML for the public post page, with the leftovers of
+     * imported articles tidied away: justified text (wide gaps between words
+     * on a phone), fonts and line spacing set on single paragraphs, and empty
+     * paragraphs used as spacers. The site's own type and spacing take over.
+     * Other styles, such as centred text or colours, stay.
+     */
+    public static function forReading(?string $html): string
+    {
+        $html = preg_replace_callback(
+            '/\sstyle="([^"]*)"/',
+            static function (array $match): string {
+                $kept = array_filter(
+                    array_map('trim', explode(';', html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5))),
+                    static fn (string $rule): bool => $rule !== ''
+                        && preg_match('/^(font-family|font-size|line-height)\s*:|^text-align\s*:\s*justify\b/i', $rule) !== 1,
+                );
+
+                return $kept === [] ? '' : ' style="'.htmlspecialchars(implode('; ', $kept).';', ENT_QUOTES | ENT_HTML5).'"';
+            },
+            self::clean($html),
+        ) ?? '';
+
+        return preg_replace('/<p\b[^>]*>(?:\s|&nbsp;|&#160;|\x{00A0}|<br\s*\/?>)*<\/p>/iu', '', $html) ?? '';
+    }
+
     private static function sanitizer(): HtmlSanitizer
     {
         if (self::$sanitizer !== null) {

@@ -156,8 +156,7 @@ class PostController extends Controller
         // Only safe HTML is kept, whatever was typed in the HTML view.
         $data['content'] = ArticleHtml::clean($data['content'] ?? '');
 
-        $data['reading_time'] = (int) ($data['reading_time'] ?? 0)
-            ?: max(1, (int) ceil(str_word_count(strip_tags($data['content'])) / 200));
+        $data['reading_time'] = (int) ($data['reading_time'] ?? 0) ?: Post::minutesToRead($data['content']);
 
         // A post published without a date goes out now.
         if ($data['status'] === PostStatus::Published->value && empty($data['published_at'])) {

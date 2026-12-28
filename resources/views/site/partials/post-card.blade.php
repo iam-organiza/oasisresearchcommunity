@@ -19,7 +19,7 @@
             <p class="mt-2 line-clamp-2 text-brand-navy/75">{{ $post->summary }}</p>
         @endunless
         <p class="mt-2 text-caption01 text-brand-navy/60">
-            <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j M Y') }}</time>@if ($post->reading_time), {{ $post->reading_time }} min read @endif
+            <time datetime="{{ $post->displayDate()?->toDateString() }}">{{ $post->displayDate()?->format('j M Y') }}</time>, {{ $post->readingMinutes() }} min read
         </p>
     </div>
 </article>
