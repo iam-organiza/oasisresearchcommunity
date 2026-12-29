@@ -138,7 +138,8 @@ function AddDialog({
                     <DialogHeader>
                         <DialogTitle>Add a prep material</DialogTitle>
                         <DialogDescription>
-                            Applicants see it once they have paid the exam fee.
+                            Applicants see it once they have paid the exam fee,
+                            and members on Study materials.
                         </DialogDescription>
                     </DialogHeader>
                     <Field id="title" label="Title" error={errors.title}>
@@ -316,7 +317,7 @@ function DeleteDialog({
         <ConfirmDialog
             open
             title="Delete this material?"
-            description={`${material.title}. ${material.is_file ? 'The file is deleted too. ' : ''}This cannot be undone. To keep it but stop applicants seeing it, hide it instead.`}
+            description={`${material.title}. ${material.is_file ? 'The file is deleted too. ' : ''}This cannot be undone. To keep it but stop applicants and members seeing it, hide it instead.`}
             confirmLabel="Delete"
             cancelLabel="Keep it"
             tone="danger"
@@ -372,7 +373,7 @@ function MaterialRow({
                         </a>
                         {!material.published && (
                             <span className="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-border ring-inset">
-                                Hidden from applicants
+                                Hidden from applicants and members
                             </span>
                         )}
                     </p>
@@ -499,7 +500,7 @@ export default function MaterialsIndex({
                     <div className="max-w-prose [&>header]:mb-0">
                         <Heading
                             title="Prep materials"
-                            description="Guides, readings and videos that help applicants prepare. They open once an applicant has paid the exam fee."
+                            description="Guides, readings and videos that help applicants prepare. They open once an applicant has paid the exam fee, and members find them on Study materials."
                         />
                     </div>
                     <Button

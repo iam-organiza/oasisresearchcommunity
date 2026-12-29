@@ -42,6 +42,7 @@ use App\Http\Controllers\Membership\RefereeController;
 use App\Http\Controllers\Membership\ResearchProfileController;
 use App\Http\Controllers\Membership\ResearchProfileCvController;
 use App\Http\Controllers\Membership\ServiceRequestController;
+use App\Http\Controllers\Membership\StudyMaterialsController;
 use App\Http\Controllers\Membership\UpgradeRequestController;
 use App\Http\Controllers\Site\ChapterController as SiteChapterController;
 use App\Http\Controllers\Site\EventCertificateController;
@@ -301,6 +302,8 @@ Route::middleware(['auth', 'verified'])->prefix('membership')->name('membership.
     Route::post('cpd', [CpdController::class, 'store'])->middleware('throttle:30,1')->name('cpd.store');
     Route::put('cpd/{entry}', [CpdController::class, 'update'])->middleware('throttle:30,1')->name('cpd.update');
     Route::delete('cpd/{entry}', [CpdController::class, 'destroy'])->name('cpd.destroy');
+
+    Route::get('study-materials', [StudyMaterialsController::class, 'index'])->name('study-materials');
 
     Route::get('exam', [ExamController::class, 'show'])->name('exam');
     Route::post('exam/start', [ExamController::class, 'start'])->name('exam.start');
