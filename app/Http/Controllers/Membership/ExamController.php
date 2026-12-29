@@ -8,6 +8,7 @@ use App\Exam\Paper;
 use App\Http\Controllers\Controller;
 use App\Membership\GradeOffer;
 use App\Membership\Journey;
+use App\Membership\MemberAccess;
 use App\Models\ExamAttempt;
 use App\Models\ExamAttemptQuestion;
 use App\Models\MembershipApplication;
@@ -68,17 +69,7 @@ class ExamController extends Controller
                     'areas' => array_values($attempt->area_scores ?? []),
                 ]),
             // Prep materials open once the exam fee is paid.
-            'materials' => $paid || $application->exam_status === 'passed'
-                ? PrepMaterial::query()->where('published', true)->orderByRaw('area is null desc')->orderBy('area')->orderBy('title')->get()
-                    ->map(fn (PrepMaterial $material) => [
-                        'id' => $material->id,
-                        'title' => $material->title,
-                        'area' => $material->areaLabel(),
-                        'description' => $material->description,
-                        'url' => $material->isFile() ? route('membership.exam.material', $material) : $material->url,
-                        'is_file' => $material->isFile(),
-                    ])
-                : null,
+            'materials' => $paid || $application->exam_status === 'passed' ? PrepMaterial::listed() : null,
         ]);
     }
 
@@ -182,8 +173,10 @@ class ExamController extends Controller
 
     public function material(Request $request, PrepMaterial $material): StreamedResponse
     {
+        // Applicants once their exam fee is paid; current members and admins (Study materials).
         $application = $this->application($request->user());
-        $allowed = $application && (Exam::status($application)['paid'] || $application->exam_status === 'passed');
+        $allowed = MemberAccess::opensMemberAreas($request->user())
+            || ($application && (Exam::status($application)['paid'] || $application->exam_status === 'passed'));
         abort_unless($allowed && $material->published && $material->isFile() && Storage::disk('local')->exists((string) $material->path), 404);
 
         return Storage::disk('local')->download((string) $material->path, (string) $material->original_name);

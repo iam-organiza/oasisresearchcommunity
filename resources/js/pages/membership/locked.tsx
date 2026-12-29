@@ -1,6 +1,7 @@
 import { Head, Link, setLayoutProps } from '@inertiajs/react';
 import {
     Check,
+    Library,
     Handshake,
     MessagesSquare,
     PenLine,
@@ -15,7 +16,13 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import { cn } from '@/lib/utils';
 import type { MemberAccess } from '@/types/auth';
 
-type Feature = 'directory' | 'services' | 'posts' | 'upgrade' | 'community';
+type Feature =
+    | 'directory'
+    | 'services'
+    | 'posts'
+    | 'upgrade'
+    | 'community'
+    | 'materials';
 
 type Facts = {
     listed?: number;
@@ -23,6 +30,7 @@ type Facts = {
     min_words?: number;
     grades?: { label: string; criteria: string[] }[];
     recent_posts?: number;
+    materials?: number;
 };
 
 type Step = {
@@ -46,6 +54,39 @@ type Content = {
 };
 
 const CONTENT: Record<Feature, Content> = {
+    materials: {
+        title: 'Study materials',
+        icon: Library,
+        intro: 'Guides, readings and videos from OASIS on research methods and each research area, the same ones applicants use to prepare for the membership exam.',
+        figure: (facts) =>
+            facts.materials
+                ? {
+                      value: facts.materials,
+                      label:
+                          facts.materials === 1
+                              ? 'study material is published'
+                              : 'study materials are published',
+                  }
+                : null,
+        points: () => [
+            {
+                title: 'Grouped by research area',
+                text: 'General guides first, then one group for each research area.',
+            },
+            {
+                title: 'Files and links',
+                text: 'Download the guides OASIS keeps, or open the readings and videos it links to.',
+            },
+            {
+                title: 'Yours as a member',
+                text: 'Come back to them whenever you like, long after the exam.',
+            },
+            {
+                title: 'Applicants get them too',
+                text: 'Once the exam fee is paid, they open on the exam page to help you prepare.',
+            },
+        ],
+    },
     directory: {
         title: 'Member directory',
         icon: Users,

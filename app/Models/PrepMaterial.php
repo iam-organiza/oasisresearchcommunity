@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Storage;
 /**
  * A guide, video or reading that helps applicants prepare for the exam: a
  * file kept on the private disk, or a link. For one research area, or
- * general. Applicants see it once their exam fee is paid.
+ * general. Applicants see it once their exam fee is paid; current members
+ * (and admins) see every published one on Study materials (2026-12-29).
  *
  * @property int $id
  * @property string $title
@@ -44,6 +45,26 @@ class PrepMaterial extends Model
     protected function casts(): array
     {
         return ['published' => 'boolean'];
+    }
+
+    /**
+     * The published materials as the member pages list them: general ones
+     * first, then by area and title. Files download through the exam route,
+     * which checks who may have them.
+     *
+     * @return list<array{id: int, title: string, area: string, description: string|null, url: string, is_file: bool}>
+     */
+    public static function listed(): array
+    {
+        return array_values(self::query()->where('published', true)->orderByRaw('area is null desc')->orderBy('area')->orderBy('title')->get()
+            ->map(fn (PrepMaterial $material) => [
+                'id' => $material->id,
+                'title' => $material->title,
+                'area' => $material->areaLabel(),
+                'description' => $material->description,
+                'url' => $material->isFile() ? route('membership.exam.material', $material) : (string) $material->url,
+                'is_file' => $material->isFile(),
+            ])->all());
     }
 
     public function areaLabel(): string

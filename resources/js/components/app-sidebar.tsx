@@ -74,6 +74,7 @@ import {
     events as myEvents,
     profile as researchProfile,
     show as membership,
+    studyMaterials,
 } from '@/routes/membership';
 import { suggest as suggestOpportunity } from '@/routes/membership/opportunities';
 import { index as myPosts } from '@/routes/membership/posts';
@@ -188,6 +189,12 @@ const researchNavItems: (NavItem & { currentOnly?: boolean })[] = [
         title: 'My CPD',
         href: myCpd(),
         icon: GraduationCap,
+    },
+    {
+        title: 'Study materials',
+        href: studyMaterials(),
+        icon: Library,
+        currentOnly: true,
     },
     {
         title: 'My posts',
