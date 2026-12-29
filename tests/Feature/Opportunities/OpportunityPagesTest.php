@@ -3,8 +3,10 @@
 namespace Tests\Feature\Opportunities;
 
 use App\Enums\Opportunities\OpportunityStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Site\OpportunityController;
 use App\Models\Opportunity;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -60,6 +62,17 @@ class OpportunityPagesTest extends TestCase
         $this->get(route('opportunities.index', ['page' => 5]))->assertRedirect(route('opportunities.index', ['page' => 2]));
         $this->get(route('opportunities.index', ['kind' => 'grant', 'page' => 3]))->assertRedirect(route('opportunities.index', ['kind' => 'grant']));
         $this->get(route('opportunities.index', ['kind' => 'grant']))->assertOk()->assertSee('No grants are open right now.');
+    }
+
+    public function test_anyone_signed_in_sees_the_suggest_button_including_admins_without_a_membership(): void
+    {
+        $this->get(route('opportunities.index'))->assertOk()->assertDontSee('Suggest an opportunity');
+
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $this->actingAs($admin)->get(route('opportunities.index'))->assertOk()->assertSee('Suggest an opportunity');
+        $this->actingAs($admin)->get(route('membership.opportunities.suggest'))->assertOk();
+
+        $this->actingAs(User::factory()->create())->get(route('opportunities.index'))->assertSee('Suggest an opportunity');
     }
 
     private function open(string $title, int $daysLeft, string $kind): Opportunity

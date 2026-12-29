@@ -40,7 +40,8 @@
                     Scholarships, grants, jobs and consultancies for researchers, soonest deadline first. Some are for OASIS members only.
                 </p>
             </div>
-            @if ($isMember)
+            {{-- Suggestions are open to anyone signed in (2026-12-01), admins included; the editors check each one. --}}
+            @if ($signedIn)
                 <a href="{{ route('membership.opportunities.suggest') }}" class="btn btn-quiet min-h-11">Suggest an opportunity</a>
             @endif
         </div>
