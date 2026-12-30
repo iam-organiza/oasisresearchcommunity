@@ -111,7 +111,7 @@ class MemberAccessTest extends TestCase
             ->has('facts.grades', 4)
             ->where('facts.grades.0.label', 'Student Member'));
         $this->actingAs($outsider)->get(route('members.index'))->assertInertia(fn (Assert $page) => $page
-            ->where('facts.listed', 0)
+            ->missing('facts.listed')
             ->missing('members'));
 
         // The actions behind them still refuse.

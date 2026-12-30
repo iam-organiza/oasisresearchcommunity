@@ -25,7 +25,6 @@ type Feature =
     | 'materials';
 
 type Facts = {
-    listed?: number;
     services?: { value: string; label: string; description: string }[];
     min_words?: number;
     grades?: { label: string; criteria: string[] }[];
@@ -91,16 +90,6 @@ const CONTENT: Record<Feature, Content> = {
         title: 'Member directory',
         icon: Users,
         intro: 'Find other OASIS members by name, research area, grade or chapter, and read the profiles they choose to share.',
-        figure: (facts) =>
-            facts.listed
-                ? {
-                      value: facts.listed,
-                      label:
-                          facts.listed === 1
-                              ? 'member is listed in the directory'
-                              : 'members are listed in the directory',
-                  }
-                : null,
         points: () => [
             {
                 title: 'Search by name or interest',

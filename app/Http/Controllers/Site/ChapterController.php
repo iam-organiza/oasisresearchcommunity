@@ -9,7 +9,6 @@ use App\Models\Event;
 use App\Models\Membership;
 use App\Models\Region;
 use App\Models\State;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -46,9 +45,6 @@ class ChapterController extends Controller
             return redirect()->route('chapters.show', $chosen);
         }
 
-        $counts = self::currentMembers()->whereNotNull('state_id')
-            ->selectRaw('state_id, count(*) as total')->groupBy('state_id')->pluck('total', 'state_id');
-
         // The next event each chapter runs.
         $nextEvents = Event::query()->where('status', 'published')
             ->whereNotNull('state_id')
@@ -67,7 +63,6 @@ class ChapterController extends Controller
 
         return view('site.chapters', [
             'regions' => $regions,
-            'counts' => $counts,
             'nextEvents' => $nextEvents,
             'states' => $regions->flatMap->states->sortBy('name')->values(),
             'mine' => $mine,
@@ -94,7 +89,6 @@ class ChapterController extends Controller
         return view('site.chapter', [
             'state' => $state,
             'coordinator' => $state->currentCoordinator(),
-            'members' => self::currentMembers()->where('state_id', $state->id)->count(),
             'events' => Event::query()->visible()->with('state')
                 ->where('state_id', $state->id)
                 ->where('ends_at', '>=', now())
@@ -109,17 +103,9 @@ class ChapterController extends Controller
             'mine' => $user?->membership()->with('state')->first()?->state,
             // For the locator map: every state, with this region's picked out.
             'allStates' => State::query()->get(['id', 'slug', 'name', 'region_id']),
-            // The other chapters in this region, with their current members.
-            'neighbours' => State::query()->where('region_id', $state->region_id)->whereKeyNot($state->id)->orderBy('name')->get()
-                ->map(fn (State $other) => ['state' => $other, 'members' => self::currentMembers()->where('state_id', $other->id)->count()]),
+            // The other chapters in this region. Member counts stay off the public
+            // pages while the membership is small (user's decision, 2026-12-30).
+            'neighbours' => State::query()->where('region_id', $state->region_id)->whereKeyNot($state->id)->orderBy('name')->get(),
         ]);
-    }
-
-    /**
-     * @return Builder<Membership>
-     */
-    private static function currentMembers(): Builder
-    {
-        return Membership::query()->whereNotNull('activated_at')->whereNull('lapsed_at');
     }
 }

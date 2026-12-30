@@ -4,7 +4,6 @@ namespace App\Membership;
 
 use App\Enums\Membership\Grade;
 use App\Enums\Services\Service;
-use App\Http\Controllers\Membership\DirectoryController;
 use App\Models\FeedPost;
 use App\Models\PrepMaterial;
 use App\Models\User;
@@ -62,7 +61,6 @@ final class LockedFeature
     private static function facts(string $feature): array
     {
         return match ($feature) {
-            'directory' => ['listed' => DirectoryController::listed()->count()],
             'services' => ['services' => Service::options()],
             'posts' => ['min_words' => MemberPosts::MIN_WORDS],
             // How lively it is, never who wrote what.
