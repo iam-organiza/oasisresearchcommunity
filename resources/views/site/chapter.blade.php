@@ -31,11 +31,8 @@
                     Part of the {{ $state->region->name }} region. Members who live in {{ $state->name }} belong to this chapter.
                 </p>
 
-                <dl class="mt-8 grid max-w-3xl gap-px overflow-hidden rounded-card bg-brand-line ring-1 ring-brand-line sm:grid-cols-3">
-                    <div class="bg-brand-sheet p-5">
-                        <dt class="text-caption01 font-semibold text-brand-navy/70">Current members</dt>
-                        <dd class="mt-1 font-display text-heading02 font-black tabular-nums">{{ number_format($members) }}</dd>
-                    </div>
+                {{-- No member count while the membership is small (user's decision, 2026-12-30). --}}
+                <dl class="mt-8 grid max-w-2xl gap-px overflow-hidden rounded-card bg-brand-line ring-1 ring-brand-line sm:grid-cols-2">
                     <div class="bg-brand-sheet p-5">
                         <dt class="text-caption01 font-semibold text-brand-navy/70">Coordinator</dt>
                         <dd class="mt-1 font-semibold text-balance">{{ $coordinator?->user->name ?? 'Not yet appointed' }}</dd>
@@ -88,14 +85,8 @@
         @elseif (! $isMember)
             <div class="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-card bg-brand-navy p-6 text-white sm:px-8">
                 <p class="max-w-2xl">
-                    <span class="block font-display text-heading03 font-black">
-                        {{ $members === 0 ? 'Be among the first members in '.$state->name : 'Live in '.$state->name.'? Join OASIS' }}
-                    </span>
-                    <span class="text-brand-on-dark">
-                        {{ $members === 0
-                            ? 'Members who live in '.$state->name.' start this chapter: local events, colleagues nearby and, in time, a coordinator.'
-                            : 'Members who live here belong to this chapter, with local events and colleagues nearby.' }}
-                    </span>
+                    <span class="block font-display text-heading03 font-black">Live in {{ $state->name }}? Join OASIS</span>
+                    <span class="text-brand-on-dark">Members who live here belong to this chapter, with local events and colleagues nearby.</span>
                 </p>
                 <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
                     @if ($signedIn)
@@ -184,11 +175,8 @@
                 <ul class="mt-3 flex flex-wrap gap-2">
                     @foreach ($neighbours as $neighbour)
                         <li>
-                            <a href="{{ route('chapters.show', $neighbour['state']->slug) }}" class="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand-paper px-4 text-sm font-semibold ring-1 ring-brand-line ring-inset hover:ring-brand-navy/40">
-                                {{ $neighbour['state']->name }}
-                                @if ($neighbour['members'] > 0)
-                                    <span class="rounded-full bg-brand-sheet px-1.5 text-caption01 tabular-nums">{{ $neighbour['members'] }}</span>
-                                @endif
+                            <a href="{{ route('chapters.show', $neighbour->slug) }}" class="inline-flex min-h-10 items-center gap-2 rounded-full bg-brand-paper px-4 text-sm font-semibold ring-1 ring-brand-line ring-inset hover:ring-brand-navy/40">
+                                {{ $neighbour->name }}
                             </a>
                         </li>
                     @endforeach

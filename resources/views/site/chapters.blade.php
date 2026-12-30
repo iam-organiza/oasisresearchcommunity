@@ -5,14 +5,12 @@
 
 @php
     $tiles = \App\Http\Controllers\Site\ChapterController::TILES;
-    $members = fn ($state) => (int) ($counts[$state->id] ?? 0);
-    // Shade by members: none, a few, some, many.
-    $shade = fn (int $n) => match (true) {
-        $n === 0 => 'bg-brand-paper text-brand-navy/55 ring-1 ring-brand-line ring-inset',
-        $n <= 2 => 'bg-brand-navy/20 text-brand-navy',
-        $n <= 5 => 'bg-brand-navy/55 text-white',
-        default => 'bg-brand-navy text-white',
-    };
+    // Member counts stay off the public pages while the membership is small
+    // (user's decision, 2026-12-30): chapters are shaded by what they run instead.
+    $active = fn ($state) => $state->currentCoordinator() !== null || isset($nextEvents[$state->id]);
+    $shade = fn (bool $on) => $on
+        ? 'bg-brand-navy text-white'
+        : 'bg-brand-paper text-brand-navy/55 ring-1 ring-brand-line ring-inset';
     $soon = function ($event) {
         $days = (int) now()->startOfDay()->diffInDays($event->starts_at->startOfDay(), absolute: false);
 
@@ -40,17 +38,16 @@
                             @continue(! isset($tiles[$state->slug]))
                             @php
                                 [$col, $row, $abbr] = $tiles[$state->slug];
-                                $n = $members($state);
                                 $event = $nextEvents[$state->id] ?? null;
                                 $coordinator = $state->currentCoordinator();
-                                $label = $state->name.': '.($n === 0 ? 'no members yet' : $n.' '.($n === 1 ? 'member' : 'members')).($coordinator ? ', coordinator '.$coordinator->user->name : '').($event ? ', event '.$soon($event) : '');
+                                $label = $state->name.' chapter'.($coordinator ? ', coordinator '.$coordinator->user->name : '').($event ? ', event '.$soon($event) : '');
                             @endphp
                             <li style="grid-column: {{ $col + 1 }}; grid-row: {{ $row + 1 }};">
                                 <a href="{{ route('chapters.show', $state->slug) }}" title="{{ $label }}"
                                    @class([
                                        'relative flex aspect-square items-center justify-center rounded-control text-[0.6rem] font-bold tracking-wide transition-transform sm:text-xs',
                                        'hover:scale-110 focus-visible:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-crimson-strong',
-                                       $shade($n),
+                                       $shade($active($state)),
                                        'ring-2 ring-brand-crimson-strong ring-offset-2 ring-offset-brand-paper' => $mine && $mine->is($state),
                                    ])>
                                     <span aria-hidden="true">{{ $abbr }}</span>
@@ -66,10 +63,7 @@
                         @endforeach
                     </ul>
                     <figcaption class="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-caption01 text-brand-navy/75">
-                        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-brand-paper ring-1 ring-brand-line" aria-hidden="true"></span>No members yet</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-brand-navy/20" aria-hidden="true"></span>1&ndash;2</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-brand-navy/55" aria-hidden="true"></span>3&ndash;5</span>
-                        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-brand-navy" aria-hidden="true"></span>6 or more</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-sm bg-brand-navy" aria-hidden="true"></span>Has a coordinator or an event coming up</span>
                         <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-brand-navy" aria-hidden="true"></span>Coordinator</span>
                         <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-brand-crimson-strong" aria-hidden="true"></span>Event coming up</span>
                     </figcaption>
@@ -79,15 +73,14 @@
             <aside class="grid gap-4 lg:sticky lg:top-28">
                 @if ($mine)
                     @php
-                        $n = $members($mine);
                         $event = $nextEvents[$mine->id] ?? null;
                     @endphp
                     <div class="rounded-card bg-brand-navy p-6 text-white">
                         <p class="text-caption01 font-semibold text-brand-on-dark">Your chapter</p>
                         <p class="mt-1 font-display text-heading02 font-black">{{ $mine->name }}</p>
-                        <p class="mt-2 text-brand-on-dark">
-                            {{ $n }} {{ $n === 1 ? 'member' : 'members' }}@if ($event). {{ $event->title }}, {{ $soon($event) }}@endif.
-                        </p>
+                        @if ($event)
+                            <p class="mt-2 text-brand-on-dark">{{ $event->title }}, {{ $soon($event) }}.</p>
+                        @endif
                         <a href="{{ route('chapters.show', $mine->slug) }}" class="btn btn-light mt-4 min-h-12 w-full">Open your chapter</a>
                     </div>
                 @endif
@@ -109,28 +102,22 @@
         <div class="grid gap-x-12 gap-y-14 md:grid-cols-2 xl:grid-cols-3">
             @foreach ($regions as $region)
                 @php
-                    $total = $region->states->sum(fn ($state) => $members($state));
-                    $active = $region->states->filter(fn ($state) => $members($state) > 0 || $state->currentCoordinator() || isset($nextEvents[$state->id]))->sortByDesc(fn ($state) => $members($state))->values();
-                    $quiet = $region->states->reject(fn ($state) => $active->contains($state))->sortBy('name')->values();
+                    $running = $region->states->filter($active)->sortBy('name')->values();
+                    $quiet = $region->states->reject(fn ($state) => $running->contains($state))->sortBy('name')->values();
                 @endphp
                 <section aria-labelledby="region-{{ $region->id }}">
-                    <div class="flex items-baseline justify-between gap-4 border-b-2 border-brand-navy pb-2">
+                    <div class="border-b-2 border-brand-navy pb-2">
                         <h2 id="region-{{ $region->id }}" class="font-display text-heading03 font-black">{{ $region->name }}</h2>
-                        <p class="shrink-0 text-caption01 text-brand-navy/70">{{ $total }} {{ $total === 1 ? 'member' : 'members' }}</p>
                     </div>
-                    @if ($active->isNotEmpty())
+                    @if ($running->isNotEmpty())
                         <ul class="divide-y divide-brand-line">
-                            @foreach ($active as $state)
+                            @foreach ($running as $state)
                                 @php
-                                    $n = $members($state);
                                     $coordinator = $state->currentCoordinator();
                                     $event = $nextEvents[$state->id] ?? null;
                                 @endphp
                                 <li class="relative grid gap-0.5 py-3">
-                                    <div class="flex items-baseline justify-between gap-4">
-                                        <a href="{{ route('chapters.show', $state->slug) }}" class="font-semibold underline decoration-brand-line underline-offset-4 outline-none after:absolute after:inset-0 hover:decoration-current focus-visible:decoration-current">{{ $state->name }}</a>
-                                        <p class="shrink-0 text-caption01 font-semibold">{{ $n }} {{ $n === 1 ? 'member' : 'members' }}</p>
-                                    </div>
+                                    <a href="{{ route('chapters.show', $state->slug) }}" class="font-semibold underline decoration-brand-line underline-offset-4 outline-none after:absolute after:inset-0 hover:decoration-current focus-visible:decoration-current">{{ $state->name }}</a>
                                     @if ($coordinator)
                                         <p class="text-caption01 text-brand-navy/70">Coordinator: {{ $coordinator->user->name }}</p>
                                     @endif
@@ -143,7 +130,7 @@
                     @endif
                     @if ($quiet->isNotEmpty())
                         <p class="pt-3 text-caption01 text-brand-navy/70">
-                            <span class="font-semibold">No members yet:</span>
+                            <span class="font-semibold">{{ $running->isNotEmpty() ? 'Other chapters:' : 'Chapters:' }}</span>
                             @foreach ($quiet as $state)
                                 <a href="{{ route('chapters.show', $state->slug) }}" class="underline decoration-brand-line underline-offset-4 hover:decoration-current">{{ $state->name }}</a>@if (! $loop->last), @endif
                             @endforeach
